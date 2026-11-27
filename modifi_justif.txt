@@ -1,0 +1,80 @@
+diff entre Redsv3.pde (le départ, 290 lignes) et le fichier rendu (411 lignes).
+Les numéros de ligne sont ceux du FICHIER RENDU, sauf les 3 suppressions qui
+renvoient à Redsv3.
+
+=== SUPPRIMÉ ===
+
+l.136 : Explorer e = (Explorer) oneOf(perceiveRobots(friend, EXPLORER));
+    -> variable jamais utilisée.
+
+l.141-143 : heading = towards(b); right(90); forward(speed);
+    -> il tourne autour de la base dès qu'il la voit, quelle que soit la distance :
+       il n'approche jamais vraiment et il n'est pas protégé (pas de freeAhead).
+       remplacé par : d > 5 j'avance vers la base, sinon je tourne autour.
+
+l.145-151 : le bloc sendMessage
+    -> le type est faux : sendMessage(r, 1, args) envoie un ASK_FOR_BULLETS
+       (Message.pde), alors qu'on veut une position : INFORM_ABOUT_XYTARGET = 4.
+    -> et personne ne lit les messages : handleMessages() est vide et n'est jamais
+       appelé, flushMessages() non plus. La file grossit pour rien.
+    -> supprimé, puis réécrit correctement (voir ajout 6).
+
+=== AJOUTÉ ===
+
+1) le plan du cerveau en commentaire (l.102-104)
+
+2) le drapeau et la relecture (d)
+   - brain[0].z vaut 0 tant que je n'ai pas vu de base, 1 après (l.169-174)
+   - memoriseBase() (l.164-188) la garde en mémoire, et go() la relit même quand
+     je ne la vois plus (l.153-154)
+   - si j'arrive sur place sans la voir, elle a été détruite : j'oublie (l.183-187)
+
+3) les modes (une décision par cycle, go() l.130-157)
+   - 0 = hasard, 1 = vers la base, 2 = me décoincer
+   - la distinction loin / près est obligée pour b) et c)
+
+4) le timer (e)
+   - surveilleBlocage() (l.250-259) : si ma position n'a pas bougé depuis le tour
+     d'avant, brain[3].x++ ; sinon je remets à 0
+   - au-dessus de 30 tours, je passe en mode 2 avant tout le reste (l.147-149)
+   - seDecoincer() (l.262-270) : je tourne fort 40 tours puis je reviens
+
+5) le kamikaze (b)
+   - versBaseEnnemie() : energy < 150 -> je vise la base et j'avance (l.217-221)
+   - abandon après 800 tours (l.210-214)
+
+6) la transmission (d)
+   - réception : je lis les messages au début de go(), je garde le type
+     INFORM_ABOUT_XYTARGET, je stocke x/y dans brain[0], je passe en mode 1,
+     puis flushMessages() (l.131-141)
+   - envoi : dans memoriseBase(), quand je vois la base je l'envoie aux
+     explorateurs amis avec informAboutXYTarget (l.176-182). C'est la fonction
+     du moteur, elle vérifie la portée elle-même (messageRange = 10)
+   - perceiveRobots renvoie null quand personne n'est perçu, d'où le test
+
+7) la sécurité de l'orbite (c)
+   - d < 3 : je m'éloigne avec right(180) avant de reprendre l'orbite (l.229-233)
+   - sinon un pas tangent peut me poser sur la case de la base : energy = 0
+     et je meurs pour rien (freeAhead ne teste pas les bases)
+
+=== TABLEAU (fichier rendu) ===
+
+l.102-104  plan du cerveau                              --
+l.130-157  go() : lire, mémoriser, décider              II.2
+l.131-141  lecture des messages + flushMessages()       d)
+l.147-149  priorité au décoincement                     e)
+l.151-156  choix du mode                                II.2
+l.164-188  memoriseBase()                               a) + d)
+l.169-174  stockage + brain[0].z = 1                    d)
+l.176-182  envoi aux explorateurs amis                  d)
+l.183-187  oublier la base détruite                     d)
+l.195-198  explorerAuHasard()                           II.1.d
+l.205-240  versBaseEnnemie()                            b) + c)
+l.210-214  abandon après 800 tours                      e)
+l.217-221  sacrifice si energy < 150                    b)
+l.223-227  d > 5 : approche                             b)
+l.229-238  orbite (d < 3 on s'éloigne)                  c)
+l.242-247  avancer() : freeAhead avant chaque pas       II.1.c
+l.250-259  surveilleBlocage() : 30 tours sans bouger    e)
+l.262-270  seDecoincer() : 40 tours                     e)
+l.272-275  changeMode()                                 --
