@@ -1,0 +1,9 @@
+# journal genere a chaque execution
+data/log.txt
+
+# fichiers de compilation Processing
+*.class
+build/
+
+# fichiers macOS
+.DS_Store
