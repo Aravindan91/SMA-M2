@@ -1,4 +1,4 @@
-diff entre Redsv3.pde (le départ, 290 lignes) et le fichier rendu (411 lignes).
+diff entre Redsv3.pde (le départ, 290 lignes) et le fichier rendu (670 lignes apres le TD2).
 Les numéros de ligne sont ceux du FICHIER RENDU, sauf les 3 suppressions qui
 renvoient à Redsv3.
 
@@ -57,24 +57,163 @@ l.145-151 : le bloc sendMessage
    - sinon un pas tangent peut me poser sur la case de la base : energy = 0
      et je meurs pour rien (freeAhead ne teste pas les bases)
 
-=== TABLEAU (fichier rendu) ===
+=== TABLEAU (fichier TD1, 411 lignes ; le TD2 est detaille plus bas) ===
 
-l.102-104  plan du cerveau                              --
-l.130-157  go() : lire, mémoriser, décider              II.2
-l.131-141  lecture des messages + flushMessages()       d)
-l.147-149  priorité au décoincement                     e)
-l.151-156  choix du mode                                II.2
-l.164-188  memoriseBase()                               a) + d)
-l.169-174  stockage + brain[0].z = 1                    d)
-l.176-182  envoi aux explorateurs amis                  d)
-l.183-187  oublier la base détruite                     d)
-l.195-198  explorerAuHasard()                           II.1.d
-l.205-240  versBaseEnnemie()                            b) + c)
-l.210-214  abandon après 800 tours                      e)
-l.217-221  sacrifice si energy < 150                    b)
-l.223-227  d > 5 : approche                             b)
-l.229-238  orbite (d < 3 on s'éloigne)                  c)
-l.242-247  avancer() : freeAhead avant chaque pas       II.1.c
-l.250-259  surveilleBlocage() : 30 tours sans bouger    e)
-l.262-270  seDecoincer() : 40 tours                     e)
-l.272-275  changeMode()                                 --
+l.102-108   plan du cerveau (+ modes TD2)                --
+l.139-179   go() : lire, mémoriser, décider              II.2
+l.140-150   lecture des messages + flushMessages()       d)
+l.156-157   majMode() : choix de la mission              I.2.c/d
+l.163-165   priorité au décoincement                     e)
+l.167-178   choix du mode (2, 4, 3, 5, puis TD1)         II.2
+l.207-236   memoriseBase()                               a) + d)
+l.216-222   stockage + brain[0].z = 1                    d)
+l.224-230   envoi aux explorateurs amis                  d)
+l.231-236   oublier la base détruite                     d)
+l.244-247   explorerAuHasard()                           II.1.d
+l.254-288   versBaseEnnemie()                            b) + c)
+l.258-262   fin de la phase d'attaque (800 tours)        e) + I.2.d
+l.264-269   sacrifice si energy < 150                    b)
+l.271-275   d > 5 : approche                             b)
+l.276-287   orbite (d < 3 on s'éloigne)                  c)
+l.290-294   avancer() : freeAhead avant chaque pas       II.1.c
+l.298-307   surveilleBlocage() : 30 tours sans bouger    e)
+l.310-317   seDecoincer() : 40 tours                     e)
+l.326-333   harvesterInteressant()                       I.2.d
+l.340-347   attendreHarvester()                          I.2.d
+l.356-365   soutenir() : patrouille dans notre zone      I.2.d
+l.376-395   rapporterNourriture()                        I.2.c
+l.397-400   changeMode()                                 --
+
+=== TD2 : le fichier passe de 411 a 670 lignes ===
+Numeros = fichier rendu apres le TD2 (670 lignes).
+Les passages ajoutes sont prefixes "TD2 I.x.y" en commentaire, pour les
+retrouver vite dans le fichier.
+
+SUPPRIME
+le bloc commente de l'ancien choix de cible du lanceur (TD1) : code mort,
+il est remplace par choisirCible() (l.640-647).
+
+CORRIGE
+l.238-263 memoriseBase() : le test "je suis arrive sur la base ennemie"
+    comparait la distance a patchSize. Or distance() renvoie des cases, pas
+    des pixels : 14 cases, c'est presque tout le terrain. Des que la base
+    sortait de la vue, l'explorateur l'oubliait. Remplace par "< 1".
+
+AJOUTE - harvester (I.2.a et I.2.b)
+l.444-449 : plan du cerveau (brain[0] = base amie, z = 1 si deja vue)
+l.450 : bennePleine = 200
+    -> carryingFood compte des points d'energie, un burger en donne 50 a 150.
+       Avec l'ancien seuil de 10 il rentrait apres chaque burger. 200 =
+       environ deux burgers, c'est le seuil de l'IA verte.
+l.472-488 : go() retient la position de la base des qu'il la voit, puis
+    choisit entre deposer (benne pleine) et recolter.
+l.495-509 : recolter() : prend le burger le plus proche, takeFood a 2 cases,
+    sinon avance. Sans burger en vue il se balade (l'ancien else etait vide
+    et le metabolisme le tuait).
+l.516-554 : deposer() : cap sur la base memorisee, et a 2 cases :
+    -> l.524-527 : plantSeed() si la benne depasse seedCost (20 points) : une
+       graine par depot, c'est le moteur qui refuse au-dela de 5 par case
+       (Simulation.pde l.1868).
+    -> l.529-535 : un explorateur a 2 cases emporte le reste : il est quatre
+       fois plus rapide que moi (1 case par cycle contre 0.25).
+    -> l.537-541 : sinon je depose moi-meme dans la base (giveFood, 2 cases).
+    -> l.543-554 : si j'arrive sur la position memorisee sans voir la base,
+       elle a ete detruite : je l'oublie (brain[0].z = 0).
+l.561-566 : avancer() verifie freeAhead avant chaque forward.
+l.573-576 : seBalader() quand il n'y a rien a faire.
+
+AJOUTE - explorateur (I.2.c et I.2.d)
+l.111-118 : les constantes du TD2 : 800 tours d'attaque, 600 tours de
+    soutien, rayon de 15 cases autour de notre base, compteur de phase.
+l.133-136 : setup() me met tout de suite en soutien (voir plus bas pourquoi).
+l.144-184 : go() : capteurs, majMode(), puis l'aiguillage :
+    2 se decoincer, 4 rapporter, 3 attendre, 5 soutenir, 1 attaquer, 0 hasard.
+l.191-221 : majMode() : une decision par cycle, dans cet ordre :
+    -> je porte de la recolte : mode 4.
+    -> 600 tours de soutien ecoules : mode 1 (ou 0 si je n'ai pas de cible).
+    -> 800 tours de mission ecoules : retour au soutien.
+    -> en soutien, un harvester interessant a moins de 10 cases : mode 3.
+l.228-231 : entrerEnSoutien() : changeMode(5) + remise a zero du compteur.
+l.280-308 : versBaseEnnemie() : le TD1 est garde (approche, orbite, sacrifice
+    a energy < 150) ; la fin des 800 tours est partie dans majMode().
+l.310-326 : avancer() : en plus de freeAhead, je ne fonce pas dans une base
+    (le contact detruit tout robot, meme une base amie).
+l.357-365 : harvesterInteressant() : un harvester ami qui percoit des burgers
+    (la condition du TD : "quand ILS en percoivent") OU qui a deja de la
+    nourriture dans sa benne. Ce second cas est indispensable : sinon
+    l'explorateur repart des que le burger est ramasse et n'est plus la au
+    moment du transfert.
+l.372-381 : attendreHarvester() : je me mets a 2 cases (portee de giveFood) et
+    je suis le harvester s'il s'eloigne.
+l.388-401 : soutenir() : je patrouille dans les 15 cases autour de la base la
+    plus proche (myBases), c'est la que travaillent les harvesters.
+l.408-427 : rapporterNourriture() : cap sur la base la plus proche, giveFood a
+    2 cases, puis retour en soutien.
+l.429-432 : changeMode() : une seule variable, brain[1].x, contient le mode.
+
+AJOUTE - lanceur (I.1)
+l.586-589 : commentaire d'en-tete : un lanceur n'a que des balles
+    (launcherNbFafs = 0) et launchFaf n'existe que dans la classe Base.
+l.591 : distanceDeTir = 3 (il percoit a 5 cases, la balle porte a 10).
+l.613-633 : go() : cible, cap, tir seulement s'il reste des balles et si
+    aucun ami n'est dans le cone (friendly fire) ; a 3 cases ou moins il
+    recule, sinon il tourne autour : il ne colle plus a la cible.
+l.640-647 : choisirCible() : lanceur d'abord (c'est lui qui nous tue), puis
+    explorateur, puis harvester.
+l.654-659 et l.666-669 : avancer() et seBalader(), meme securite que le
+    harvester.
+
+=== POURQUOI LE CYCLE 600 / 800 ===
+Un explorateur tout le temps cooperatif ne va jamais attaquer la base
+ennemie : c'est une regression du TD1. Un explorateur tout le temps en
+attaque ne croise jamais un harvester : mesure sur une partie, 3 blocs sur
+542 et une distance minimale de 5.4 cases, le mode 3 ne se declarait jamais.
+D'ou deux phases : 600 tours pres de notre base, 800 tours vers l'ennemi.
+La partie commence par le soutien pour que le TD2 (la cooperation, c'est le
+sujet du jour) soit visible des la premiere minute.
+
+=== RESULTAT DES TESTS ===
+Pour verifier I.2.c et I.2.e il faut deux colonnes qui ne sont pas dans le
+journal normal (benne des explorateurs, nombre de graines rouges). Je les ai
+ajoutees dans une COPIE du moteur, dans /tmp : le moteur du dossier test/
+n'est pas modifie.
+
+Derniere partie (3330 cycles, journal moi/logs_ia/log_td2_cde4.txt) :
+- I.2.c : 8 fois un harvester vide sa benne loin des bases, c'est-a-dire dans
+  les bras d'un explorateur ; 2 fois seulement il depose directement a la
+  base. La base 1 est a 39080 d'energie a t=555 contre 32248 quand le
+  harvester deposait lui-meme : le relais rapporte beaucoup plus.
+- I.2.d : modes sur 1168 blocs : 1 attaque 44.6 %, 3 attente 31.8 %,
+  5 soutien 17.1 %, 4 rapport 1.5 %, 0 hasard 5.1 %. Les trois modes du TD2
+  sont donc bien la, et l'attaque du TD1 aussi.
+- I.2.e : 3 graines rouges, premiere a t=780 (5 au maximum par case).
+  Une graine devient un burger au bout de 1000 cycles (maturationTime) ;
+  chaque passage d'un robot non-harvester sur la case repousse la maturation
+  de 100 cycles (maturationCrush).
+- le TD1 tient : 80 balles et 4 fafs ont touche des verts, la base ennemie
+  est en memoire dans 74 % des blocs (867/1168), les lanceurs ont tire 55 et
+  64 fois, 2 collisions seulement.
+- score final : ROUGE 68239 / VERT 23091.
+
+=== LES 4 BUGS TROUVES EN VERIFIANT LE JOURNAL ===
+Ils ne se voyaient pas a l'oeil, tous les quatre sortent du journal.
+1) L'explorateur commencait en mode attaque et la phase de soutien n'arrivait
+   qu'apres 800 tours : il mourrait avant (t=500 et t=1185 sur la partie du
+   29/11), donc aucune cooperation. Corrige par setup() -> entrerEnSoutien().
+2) Le compteur des 800 tours etait remis a zero par chaque decoincement (27 %
+   du temps en mode 2) : la phase de soutien n'arrivait jamais. Corrige par
+   le compteur toursMission, qui survit au decoincement.
+3) L'explorateur quittait le harvester des que celui-ci n'avait plus de
+   burger en vue : il n'etait jamais la au moment du transfert (0 reception).
+   Corrige : il reste aussi tant que la benne du harvester est remplie.
+4) Le harvester deposait toujours a la base d'abord : meme colle a lui,
+   l'explorateur ne recevait rien. Corrige : plantSeed d'abord (I.2.e), puis
+   l'explorateur, puis la base.
+Bug evite au passage : forward() dans une base detruit le robot, meme si
+c'est la notre, et freeAhead ne voit que les murs. avancer() evite
+maintenant les bases.
+
+=== LIMITE CONNUE ===
+Les bases ne remplacent pas les robots morts (la machine a etats du TD1
+s'arrete a 3 creations). Ce n'est demande par aucun des deux TD : c'est une
+amelioration possible, pas un manque.
