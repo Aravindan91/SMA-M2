@@ -22,11 +22,17 @@ class RedTeam extends Team {
 interface RedRobot {
 }
 
+// TD3 I.3.a : energie qu'un robot demande a une base (plafond de recharge)
+final int plafondEnergie = 1500;
+
 ///////////////////////////////////////////////////////////////////////////
 //
 // The code for the red bases
 //
 ///////////////////////////////////////////////////////////////////////////
+// brain[0] : x = etape (0 explorateur, 1 harvester, 2 lanceur, 3 termine)
+// brain[1] : position de la base ennemie (z = 1 quand un explorateur me l'a dite)
+//
 class RedBase extends Base implements RedRobot {
 
   RedBase(PVector p, color c, Team t) {
@@ -38,6 +44,9 @@ class RedBase extends Base implements RedRobot {
   }
 
   void go() {
+    // TD3 I.2.c et I.3 : je lis d'abord ce que mes robots m'ont envoye
+    handleMessages();
+
     if (brain[0].x == 0) {
       if (newExplorer()) {
         brain[0].x = 1;
@@ -53,6 +62,9 @@ class RedBase extends Base implements RedRobot {
         brain[0].x = 3;
       }
     }
+
+    // TD3 I.2.c : je fais circuler la position de la base ennemie
+    rediffuserBaseEnnemie();
 
     // I.1 : je tire sur les ennemis a portee (balles d'abord, puis fafs)
 
@@ -90,7 +102,63 @@ class RedBase extends Base implements RedRobot {
     }
   }
 
+  //
+  // handleMessages
+  // ==============
+  // > TD3 I.2.c et I.3 : je traite les messages de mes robots
+  //
   void handleMessages() {
+    for (Message m : messages) {
+      // TD3 I.2.c : un explorateur m'a donne la base ennemie, je la garde
+      if (m.type == INFORM_ABOUT_XYTARGET) {
+        brain[1].x = m.args[0];
+        brain[1].y = m.args[1];
+        brain[1].z = 1;
+      }
+      // TD3 I.3.a : un robot me demande de l'energie
+      else if (m.type == ASK_FOR_ENERGY) {
+        Robot r = game.getRobot(m.alice);
+        // je lui donne ce qui lui manque pour le plafond, mais seulement ce
+        // que j'ai au-dessus de 1000 : une base pauvre recharge donc a
+        // moitie, et deux demandes en attente ne le remplissent pas deux fois
+        if (r != null) {
+          float qte = min(plafondEnergie - r.energy, energy - 1000);
+          if (qte > 0)
+            giveEnergy(m.alice, qte);
+        }
+      }
+      // TD3 I.3.b : un lanceur me demande des balles
+      else if (m.type == ASK_FOR_BULLETS) {
+        if (energy > 1000 + m.args[0] * bulletCost)
+          giveBullets(m.alice, m.args[0]);
+      }
+    }
+
+    flushMessages();
+  }
+
+  //
+  // rediffuserBaseEnnemie
+  // =====================
+  // > TD3 I.2.c : je rediffuse la base ennemie a mes robots a portee
+  //
+  void rediffuserBaseEnnemie() {
+    if (brain[1].z == 0)
+      return;
+
+    PVector cible = new PVector(brain[1].x, brain[1].y);
+
+    ArrayList explorateurs = perceiveRobots(friend, EXPLORER);
+    if (explorateurs != null) {
+      for (int i = 0; i < explorateurs.size(); i++)
+        informAboutXYTarget((Robot) explorateurs.get(i), cible);
+    }
+
+    ArrayList lanceurs = perceiveRobots(friend, LAUNCHER);
+    if (lanceurs != null) {
+      for (int i = 0; i < lanceurs.size(); i++)
+        informAboutXYTarget((Robot) lanceurs.get(i), cible);
+    }
   }
 }
 
@@ -102,7 +170,7 @@ class RedBase extends Base implements RedRobot {
 // brain[0] : position de la base ennemie (z = 1 si je l'ai vue)
 // brain[1] : x = mode (0 hasard, 1 vers la base, 2 decoincer,
 //                    3 attendre un harvester, 4 rapporter la recolte,
-//                    5 soutenir les harvesters)
+//                    5 soutenir les harvesters, 6 me recharger)
 //            y = compteur
 // brain[2] : position au tour precedent / brain[3] : tours sans bouger
 //
@@ -116,6 +184,8 @@ class RedExplorer extends Explorer implements RedRobot {
   // TD2 I.2.d : tours passes dans la mission en cours (se decoincer ne le
   // remet pas a zero, sinon un mur suffit a repousser le retour au soutien)
   int toursMission = 0;
+  // TD3 I.3.a : sous cette energie je rentre me recharger a la base
+  int seuilRecharge = 300;
 
   //
   // constructor
@@ -156,6 +226,9 @@ class RedExplorer extends Explorer implements RedRobot {
 
     brain[1].y++;
     memoriseBase();
+    // TD3 I.1.a et I.1.b : je signale ce que je vois plus loin que les autres
+    informerHarvester();
+    informerLanceur();
     surveilleBlocage();
 
     // TD2 I.2.c et I.2.d : quelle mission je fais maintenant ?
@@ -168,6 +241,20 @@ class RedExplorer extends Explorer implements RedRobot {
     // se decoincer passe avant tout le reste
     if ((brain[3].x > 30) && (brain[1].x != 2))
       changeMode(2);
+
+    // TD3 I.3.a : la survie passe avant la mission
+    if (energy < seuilRecharge) {
+      // TD1 II.2.b : presque mort, autant percuter la base ennemie
+      if ((energy < 150) && (brain[0].z == 1))
+        seSacrifier();
+      // TD1 II.2.e : bloque, je me decoince d'abord : sinon seRecharger
+      // me realigne sur le mur a chaque tour et je n'avance plus
+      else if (brain[1].x == 2)
+        seDecoincer();
+      else
+        seRecharger();
+      return;
+    }
 
     if (brain[1].x == 2)
       seDecoincer();
@@ -191,8 +278,14 @@ class RedExplorer extends Explorer implements RedRobot {
   void majMode() {
     toursMission++;
 
+    // TD3 I.3.a : la base m'a recharge, je reprends la mission
+    if ((brain[1].x == 6) && (energy >= seuilRecharge)) {
+      entrerEnSoutien();
+      return;
+    }
+
     // TD2 I.2.c : des que je porte de la recolte je la ramene a la base
-    if ((carryingFood > 0) && (brain[1].x != 2) && (brain[1].x != 4)) {
+    if ((carryingFood > 0) && (brain[1].x != 2) && (brain[1].x != 4) && (brain[1].x != 6)) {
       changeMode(4);
       return;
     }
@@ -254,6 +347,13 @@ class RedExplorer extends Explorer implements RedRobot {
         for (int i = 0; i < voisins.size(); i++)
           informAboutXYTarget((Robot) voisins.get(i), brain[0]);
       }
+
+      // TD3 I.1.c : et aux lanceurs amis, pour qu'ils viennent la detruire
+      ArrayList lanceurs = perceiveRobots(friend, LAUNCHER);
+      if (lanceurs != null) {
+        for (int i = 0; i < lanceurs.size(); i++)
+          informAboutXYTarget((Robot) lanceurs.get(i), brain[0]);
+      }
     } else if (brain[0].z == 1) {
       // arrive sur place sans la voir : elle a ete detruite, j'oublie
       // (distance() renvoie des cases : en dessous d'une case je suis sur place)
@@ -280,13 +380,6 @@ class RedExplorer extends Explorer implements RedRobot {
   void versBaseEnnemie() {
     PVector cible = new PVector(brain[0].x, brain[0].y);
     float d = distance(cible);
-
-    // plus assez d'energie : je me sacrifie sur la base (II.2.b)
-    if (energy < 150) {
-      heading = towards(cible);
-      forward(speed);
-      return;
-    }
 
     if (d > 5) {
       // II.2.b : je m'aligne sur la base et j'avance
@@ -321,8 +414,15 @@ class RedExplorer extends Explorer implements RedRobot {
 
     if (freeAhead(speed))
       forward(speed);
-    else
-      right(random(45, 90));
+    else {
+      // je longe l'obstacle : si je tournais sans avancer, le cap serait
+      // refait vers le but au tour suivant et je resterais colle au mur.
+      // L'angle est variable, sinon je tourne toujours du meme cote et je
+      // reste bloque dans un coin
+      right(random(45, 135));
+      if (freeAhead(speed))
+        forward(speed);
+    }
   }
 
   // je compare ma position a celle du tour precedent
@@ -392,6 +492,11 @@ class RedExplorer extends Explorer implements RedRobot {
       return;
     }
 
+    // TD3 I.1.d : rentre a portee de message d'une de nos bases, je lui donne
+    // la base ennemie : elle la rediffusera aux autres robots
+    if ((brain[0].z == 1) && (distance(ba) < messageRange))
+      informAboutXYTarget(ba, new PVector(brain[0].x, brain[0].y));
+
     // trop loin de notre zone : je rentre d'abord
     if (distance(ba) > zoneSoutien) {
       heading = towards(ba);
@@ -426,6 +531,68 @@ class RedExplorer extends Explorer implements RedRobot {
       avancer();
   }
 
+  //
+  // seRecharger
+  // ===========
+  // > TD3 I.3.a : je rentre a la base la plus proche et je demande de l'energie
+  //
+  void seRecharger() {
+    if (brain[1].x != 6)
+      changeMode(6);
+
+    Base ba = (Base) minDist(myBases);
+    if (ba == null)
+      return;
+
+    heading = towards(ba);
+    // askForEnergy demande une distance < messageRange et giveEnergy une
+    // distance <= 2 : a 2 cases les deux sont vraies. Je n'insiste pas
+    // aupres d'une base qui n'a plus rien au-dessus de sa reserve
+    if (distance(ba) <= 2) {
+      if (ba.energy > 1000)
+        askForEnergy(ba, plafondEnergie - energy);
+    } else
+      avancer();
+  }
+
+  // TD1 II.2.b : presque plus d'energie, je percute la base ennemie
+  void seSacrifier() {
+    heading = towards(new PVector(brain[0].x, brain[0].y));
+    forward(speed);
+  }
+
+  //
+  // informerHarvester
+  // =================
+  // > TD3 I.1.a : je vois des burgers que le harvester ne voit pas (il ne
+  // > percoit qu'a 3 cases) : je lui donne la position du plus proche
+  //
+  void informerHarvester() {
+    ArrayList burgers = perceiveBurgers();
+    if (burgers == null)
+      return;
+
+    Burger b = (Burger) minDist(burgers);
+    Harvester h = (Harvester) minDist(perceiveRobots(friend, HARVESTER));
+    if (h != null)
+      informAboutFood(h, b.pos);
+  }
+
+  //
+  // informerLanceur
+  // ===============
+  // > TD3 I.1.b : je signale un robot ennemi a un lanceur a portee
+  //
+  void informerLanceur() {
+    Robot cible = (Robot) minDist(perceiveRobots(ennemy));
+    if (cible == null)
+      return;
+
+    RocketLauncher l = (RocketLauncher) minDist(perceiveRobots(friend, LAUNCHER));
+    if (l != null)
+      informAboutTarget(l, cible);
+  }
+
   void changeMode(int m) {
     brain[1].x = m;
     brain[1].y = 0;
@@ -439,6 +606,7 @@ class RedExplorer extends Explorer implements RedRobot {
 ///////////////////////////////////////////////////////////////////////////
 // map of the brain:
 // brain[0] : position de la base amie (z = 1 si je l'ai deja vue)
+// brain[1] : position d'un burger signalee par un explorateur (z = 1)
 //
 ///////////////////////////////////////////////////////////////////////////
 class RedHarvester extends Harvester implements RedRobot {
@@ -446,6 +614,8 @@ class RedHarvester extends Harvester implements RedRobot {
   // quantite de nourriture a partir de laquelle je rentre a la base
   // (carryingFood compte des points d'energie : un burger en donne 50 a 150)
   int bennePleine = 200;
+  // TD3 I.3.a : sous cette energie je rentre a la base me recharger
+  int seuilRecharge = 300;
 
   //
   // constructor
@@ -470,6 +640,16 @@ class RedHarvester extends Harvester implements RedRobot {
   // > defines the behavior of the agent
   //
   void go() {
+    // TD3 I.2.a : je lis les burgers que les explorateurs m'ont signales
+    for (Message m : messages) {
+      if (m.type == INFORM_ABOUT_FOOD) {
+        brain[1].x = m.args[0];
+        brain[1].y = m.args[1];
+        brain[1].z = 1;
+      }
+    }
+    flushMessages();
+
     // je retiens la position de ma base quand je la vois
     Base ba = (Base) minDist(perceiveRobots(friend, BASE));
 
@@ -479,8 +659,11 @@ class RedHarvester extends Harvester implements RedRobot {
       brain[0].z = 1; // position connue
     }
 
+    // TD3 I.3.a : energie basse, je rentre me recharger avant tout
+    if (energy < seuilRecharge)
+      seRecharger();
     // TD2 I.2.b : benne pleine, je vais la vider a la base
-    if (carryingFood >= bennePleine)
+    else if (carryingFood >= bennePleine)
       deposer(ba);
     // TD2 I.2.a : sinon je ramasse les burgers que je vois
     else
@@ -495,17 +678,32 @@ class RedHarvester extends Harvester implements RedRobot {
   void recolter() {
     Burger b = (Burger) minDist(perceiveBurgers());
 
-    if (b == null) {
-      seBalader();
+    // TD3 I.2.a : un burger en vue passe avant la position memorisee
+    if (b != null) {
+      heading = towards(b);
+      // takeFood demande une distance <= 2
+      if (distance(b) <= 2)
+        takeFood(b);
+      else
+        avancer();
       return;
     }
 
-    heading = towards(b);
-    // takeFood demande une distance <= 2
-    if (distance(b) <= 2)
-      takeFood(b);
-    else
-      avancer();
+    // TD3 I.2.a : rien en vue, je vais a l'endroit signale par un explorateur
+    if (brain[1].z == 1) {
+      PVector cible = new PVector(brain[1].x, brain[1].y);
+      heading = towards(cible);
+
+      // arrive sans rien voir : la source a disparu, j'oublie
+      if (distance(cible) <= 1) {
+        brain[1].z = 0;
+        seBalader();
+      } else
+        avancer();
+      return;
+    }
+
+    seBalader();
   }
 
   //
@@ -554,6 +752,26 @@ class RedHarvester extends Harvester implements RedRobot {
   }
 
   //
+  // seRecharger
+  // ===========
+  // > TD3 I.3.a : je rentre a la base la plus proche et je demande de l'energie
+  //
+  void seRecharger() {
+    Base ba = (Base) minDist(myBases);
+    if (ba == null)
+      return;
+
+    heading = towards(ba);
+    // giveEnergy demande une distance <= 2 ; je n'insiste pas aupres d'une
+    // base qui n'a plus rien au-dessus de sa reserve
+    if (distance(ba) <= 2) {
+      if (ba.energy > 1000)
+        askForEnergy(ba, plafondEnergie - energy);
+    } else
+      avancer();
+  }
+
+  //
   // avancer
   // =======
   // > un pas en avant seulement si la voie est libre
@@ -561,8 +779,12 @@ class RedHarvester extends Harvester implements RedRobot {
   void avancer() {
     if (freeAhead(speed))
       forward(speed);
-    else
-      right(random(45, 90));
+    else {
+      // je longe l'obstacle au lieu de le pousser (voir l'explorateur)
+      right(random(45, 135));
+      if (freeAhead(speed))
+        forward(speed);
+    }
   }
 
   //
@@ -582,11 +804,17 @@ class RedHarvester extends Harvester implements RedRobot {
 // TD2 I.1 : un lanceur n'a que des balles (launcherNbFafs = 0) ; les fafs
 // sont reservees a la base, qui vise un robot mobile avec launchFaf
 //
+// brain[0] : cible memorisee (z = 0 aucune, 1 robot ennemi, 2 base ennemie)
+//
 ///////////////////////////////////////////////////////////////////////////
 class RedRocketLauncher extends RocketLauncher implements RedRobot {
 
   // sous cette distance je recule pour rester un tireur a distance
   int distanceDeTir = 3;
+  // TD3 I.3.a : sous cette energie je rentre a la base me recharger
+  int seuilRecharge = 300;
+  // TD3 I.3.b : balles demandees a la base quand je n'en ai plus
+  int munitionsDemandees = 300;
 
   //
   // constructor
@@ -611,11 +839,35 @@ class RedRocketLauncher extends RocketLauncher implements RedRobot {
   // > defines the behavior of the agent
   //
   void go() {
+    // TD3 I.2.b : je lis les cibles qu'un explorateur ou une base m'a envoyees
+    for (Message m : messages) {
+      if ((m.type == INFORM_ABOUT_TARGET) || (m.type == INFORM_ABOUT_XYTARGET)) {
+        brain[0].x = m.args[0];
+        brain[0].y = m.args[1];
+        // 1 = un robot ennemi, 2 = une base ; XYTARGET ne porte que x et y
+        brain[0].z = ((m.type == INFORM_ABOUT_XYTARGET) || ((int) m.args[2] == BASE)) ? 2 : 1;
+      }
+    }
+    flushMessages();
+
+    // TD3 I.3.a : l'energie passe avant les munitions
+    if (energy < seuilRecharge) {
+      seRechargerEnEnergie();
+      return;
+    }
+
+    // TD3 I.3.b : plus de balles, je rentre a la base en chercher
+    if (bullets <= 0) {
+      seRechargerEnMunitions();
+      return;
+    }
+
     Robot cible = choisirCible();
 
-    // personne en vue : je patrouille
+    // TD3 I.2.b : personne en vue, je vais vers la cible memorisee
     if (cible == null) {
-      seBalader();
+      if (!allerVersCibleMemorisee())
+        seBalader();
       return;
     }
 
@@ -647,6 +899,75 @@ class RedRocketLauncher extends RocketLauncher implements RedRobot {
   }
 
   //
+  // allerVersCibleMemorisee
+  // =======================
+  // > TD3 I.2.b : je vais vers la cible signalee ; je ne la touche pas si
+  // > c'est une base (une base detruit tout robot qui la touche)
+  //
+  boolean allerVersCibleMemorisee() {
+    if (brain[0].z == 0)
+      return false;
+
+    PVector cible = new PVector(brain[0].x, brain[0].y);
+    float d = distance(cible);
+
+    // cible robot arrivee sans rien voir : elle a disparu, j'oublie
+    if ((brain[0].z == 1) && (d <= 1)) {
+      brain[0].z = 0;
+      return false;
+    }
+
+    heading = towards(cible);
+
+    if (d > distanceDeTir + 2)
+      avancer();
+    else {
+      // assez pres : je tourne autour au lieu de foncer dessus
+      right(90);
+      avancer();
+    }
+    return true;
+  }
+
+  //
+  // seRechargerEnEnergie
+  // ====================
+  // > TD3 I.3.a : je rentre a la base la plus proche et je demande de l'energie
+  //
+  void seRechargerEnEnergie() {
+    Base ba = (Base) minDist(myBases);
+    if (ba == null)
+      return;
+
+    heading = towards(ba);
+    // giveEnergy demande une distance <= 2 ; je n'insiste pas aupres d'une
+    // base qui n'a plus rien au-dessus de sa reserve
+    if (distance(ba) <= 2) {
+      if (ba.energy > 1000)
+        askForEnergy(ba, plafondEnergie - energy);
+    } else
+      avancer();
+  }
+
+  //
+  // seRechargerEnMunitions
+  // ======================
+  // > TD3 I.3.b : je rentre a la base la plus proche et je demande des balles
+  //
+  void seRechargerEnMunitions() {
+    Base ba = (Base) minDist(myBases);
+    if (ba == null)
+      return;
+
+    heading = towards(ba);
+    // giveBullets demande une distance <= 2
+    if (distance(ba) <= 2)
+      askForBullets(ba, munitionsDemandees);
+    else
+      avancer();
+  }
+
+  //
   // avancer
   // =======
   // > un pas en avant seulement si la voie est libre
@@ -654,8 +975,12 @@ class RedRocketLauncher extends RocketLauncher implements RedRobot {
   void avancer() {
     if (freeAhead(speed))
       forward(speed);
-    else
-      right(random(45, 90));
+    else {
+      // je longe l'obstacle au lieu de le pousser (voir l'explorateur)
+      right(random(45, 135));
+      if (freeAhead(speed))
+        forward(speed);
+    }
   }
 
   //
