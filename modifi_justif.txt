@@ -219,7 +219,7 @@ s'arrete a 3 creations). Ce n'est demande par aucun des deux TD : c'est une
 amelioration possible, pas un manque.
 
 === TD3 ===
-diff entre le fichier du TD2 (670 lignes) et le fichier rendu (995 lignes).
+diff entre le fichier du TD2 (670 lignes) et le fichier rendu (1012 lignes).
 Les numeros de ligne sont ceux du FICHIER RENDU (TD3).
 
 PRINCIPE : j'utilise les 5 types de messages du moteur (Message.pde). Un
@@ -235,23 +235,23 @@ file au debut de go() puis appelle flushMessages().
 
 --- I.1 : envoyer ---
 
-a) l.570-579 informerHarvester(), appele a chaque tour (l.229-231)
+a) l.587-596 informerHarvester(), appele a chaque tour (l.229-231)
    - perceiveBurgers() : l'explorateur voit a 10 cases, le harvester a 3.
    - je prends le burger le plus proche (minDist) et le harvester ami le plus
      proche, puis informAboutFood(h, b.pos). Le moteur verifie la portee
      (messageRange = 10) : si le harvester est plus loin, rien n'est envoye.
      Le test null est obligatoire : perceiveRobots renvoie null liste vide.
 
-b) l.586-594 informerLanceur(), au meme endroit
+b) l.603-611 informerLanceur(), au meme endroit
    - perceiveRobots(ennemy) : n'importe quel robot ennemi, base comprise.
    - j'envoie le plus proche au lanceur ami le plus proche avec
      informAboutTarget (x, y, type, id).
 
-c) l.351-356 dans memoriseBase()
+c) l.353-358 dans memoriseBase()
    - quand je vois la base ennemie, je l'envoie deja aux explorateurs (TD1).
    - meme boucle ajoutee pour les lanceurs amis (informAboutXYTarget).
 
-d) l.495-497 dans soutenir()
+d) l.497-499 dans soutenir()
    - l'explorateur revient deja vers nos bases : c'est la phase de soutien du
      TD2.
    - des qu'il est a portee de message d'une de nos bases, il lui donne la base
@@ -264,13 +264,13 @@ e) (ouvert dans le sujet) non traite.
 
 --- I.2 : traiter ---
 
-a) l.643-651 et l.678-707
+a) l.660-668 et l.695-724
    - lecture : INFORM_ABOUT_FOOD range (x, y) dans brain[1] et met brain[1].z=1.
    - recolter() : un burger en vue passe avant la position memorisee (la source
      peut avoir ete mangee entre temps) ; sinon je vais au point signale ;
      arrive sans rien voir, j'oublie (brain[1].z = 0).
 
-b) l.842-850 et l.907-930
+b) l.859-867 et l.924-947
    - lecture : INFORM_ABOUT_TARGET et INFORM_ABOUT_XYTARGET rangent la position
      dans brain[0] ; brain[0].z dit ce que c'est (1 robot, 2 base). Le type
      d'un robot est dans args[2] ; XYTARGET ne porte que x et y.
@@ -289,7 +289,7 @@ d) (ouvert dans le sujet) non traite.
 
 --- I.3 : survivre ---
 
-a) l.245-257 (decision), l.539-556, l.759-772 et l.937-950 (les trois seRecharger)
+a) l.245-259 (decision), l.541-558, l.776-789 et l.954-967 (les trois seRecharger)
    - seuilRecharge = 300 et plafondEnergie = 1500 (l.25-26).
    - sous le seuil : je vise la base la plus proche (myBases) et j'avance.
    - a 2 cases : askForEnergy(ba, plafondEnergie - energy). C'est la distance qui
@@ -300,15 +300,16 @@ a) l.245-257 (decision), l.539-556, l.759-772 et l.937-950 (les trois seRecharge
      recharge a moitie, et deux demandes en attente ne remplissent pas le robot
      deux fois.
    - le robot ne demande pas a une base qui n'a plus rien au-dessus de 1000
-     (l.552 et l.768) : inutile de la vider et de rester plante a demander.
+     (l.554 et l.785) : inutile de la vider et de rester plante a demander.
    - l'explorateur passe en mode 6 (visible dans le journal) et repart en
-     soutien une fois recharge (l.281-285).
-   - le lanceur a le meme seuil (l.814-815) et rentre se recharger avant de
-     chercher des balles (l.853-857) : l'energie passe avant les munitions.
-   - ordre des priorites assume : sous 150 et base ennemie connue, sacrifice
-     (TD1 II.2.b) ; coince (mode 2), seDecoincer d'abord ; sinon seRecharger.
+     soutien une fois recharge (l.283-287).
+   - le lanceur a le meme seuil (l.831-832) et rentre se recharger avant de
+     chercher des balles (l.870-874) : l'energie passe avant les munitions.
+   - ordre des priorites assume : sous 150, base ennemie connue ET plus proche
+     que la notre, sacrifice (TD1 II.2.b) ; coince (mode 2), seDecoincer
+     d'abord ; sinon seRecharger.
 
-b) l.859-863 et l.957-968
+b) l.876-880 et l.974-985
    - a 0 balle : seRechargerEnMunitions(), meme principe avec
      askForBullets(ba, 300). La base repond par giveBullets (l.130-136).
 
@@ -320,12 +321,12 @@ c) (ouvert dans le sujet) non traite.
    chaque tour, ce qui annulait la rotation faite par avancer(). Journal :
    immobile a (70,40) pendant 175 tours, energie de 274 a 149, puis sacrifice.
    Corrige : avancer() longe l'obstacle (tourne puis avance si c'est libre) avec
-   un angle variable (l.403-426 explorateur, l.779-788 harvester, l.975-984
+   un angle variable (l.405-428 explorateur, l.796-805 harvester, l.992-1001
    lanceur).
 
 2) seDecoincer() n'arrivait plus a tourner : la decision de survie repassait en
    mode 6 a chaque tour. Corrige : le bloc de survie laisse tourner
-   seDecoincer() quand le robot est coince (l.250-253).
+   seDecoincer() quand le robot est coince (l.252-255).
 
 3) lanceur a 0 balle bloque 200 tours contre un mur : la rotation de
    contournement etait toujours right(90), donc la meme case a chaque tour.
@@ -334,7 +335,7 @@ c) (ouvert dans le sujet) non traite.
 4) harvester affame (203) qui demandait sans fin a une base appauvrie (1287)
    qui refusait de le payer entierement : 839 demandes et 800 tours plantes.
    Corrige par le don partiel au-dessus de 1000 cote base (l.118-127) et par le
-   garde-fou cote robot (l.552 et l.768).
+   garde-fou cote robot (l.554 et l.785).
 
 --- MESURES ---
 
@@ -372,12 +373,37 @@ cases de la base (81,40)), un autre de 0 a 300 balles a t=740.
 
 --- EFFETS DE BORD A DIRE A L'ORAL ---
 
-- le sacrifice du TD1 devient rare : l'explorateur repart se recharger avant
-  d'atteindre 150. Il ne se sacrifie plus que s'il tombe sous 150 d'un coup (un
-  faf enleve 200). Le code est conserve et les priorites sont ecrites (l.245).
+- le sacrifice du TD1 est un dernier recours : il faut tomber sous 150 d'un
+  coup (un faf enleve 200) ET que la base ennemie soit plus proche que la
+  notre. Sinon le robot rentre se recharger (l.245-259, baseEnnemiePlusProche
+  l.573-579).
 - quand les deux explorateurs sont morts, plus personne n'emet : la base ne
   recree pas les robots (limite deja connue du TD1, aucun TD ne le demande).
 - les lanceurs vont maintenant vers la base ennemie signalee : ils tirent plus
   et restent exposes plus longtemps (consequence directe de I.1.c).
 - la base ne stocke qu'une seule base ennemie (brain[1]) : le sujet parle de
   "la ou les bases ennemies".
+
+--- CORRECTION I.3.a : LE SACRIFICE EN DERNIER RECOURS ---
+
+Avant : tout explorateur sous 150 d'energie qui connaissait la base ennemie
+allait s'y ecraser, meme si sa propre base etait a 3 cases.
+Apres : il ne le fait que si la base ennemie est plus proche que la sienne.
+Condition ajoutee l.249 (dans la decision de survie) et fonction
+baseEnnemiePlusProche() l.573-579 :
+
+  boolean baseEnnemiePlusProche() {
+    Base ba = (Base) minDist(myBases);
+    if (ba == null) return true;        // plus de base a moi : comportement TD1
+    return distance(new PVector(brain[0].x, brain[0].y)) < distance(ba);
+  }
+
+Pourquoi : le sujet dit que la priorite est d'avoir toujours assez d'energie.
+Un robot qui rentre et se recharge repart 300 cycles plus tard ; un robot qui se
+sacrifie est perdu. Et c'est un mauvais echange : un robot (1000 a 2000
+d'energie) contre 100 d'energie de la base ennemie.
+
+Verification : partie de 4000 cycles (copie de test, seul frameRate change pour
+accelerer) : aucune mort, 8 robots vivants, energie minimale d'un explorateur
+296, score 30577 a 3995 cycles. La branche n'est donc jamais prise dans une
+partie normale : c'est un filet de securite.

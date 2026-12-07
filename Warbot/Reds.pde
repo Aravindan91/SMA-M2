@@ -245,7 +245,9 @@ class RedExplorer extends Explorer implements RedRobot {
     // TD3 I.3.a : la survie passe avant la mission
     if (energy < seuilRecharge) {
       // TD1 II.2.b : presque mort, autant percuter la base ennemie
-      if ((energy < 150) && (brain[0].z == 1))
+      // TD3 I.3.a : mais seulement si elle est plus proche que la notre :
+      // sinon je rentre me recharger, la survie passe avant tout
+      if ((energy < 150) && (brain[0].z == 1) && baseEnnemiePlusProche())
         seSacrifier();
       // TD1 II.2.e : bloque, je me decoince d'abord : sinon seRecharger
       // me realigne sur le mur a chaque tour et je n'avance plus
@@ -559,6 +561,21 @@ class RedExplorer extends Explorer implements RedRobot {
   void seSacrifier() {
     heading = towards(new PVector(brain[0].x, brain[0].y));
     forward(speed);
+  }
+
+  //
+  // baseEnnemiePlusProche
+  // =====================
+  // > TD3 I.3.a : la base ennemie est-elle plus pres que la notre ?
+  // > si oui, se sacrifier reste le dernier recours ; sinon je rentre
+  // > me recharger : la survie passe avant tout
+  //
+  boolean baseEnnemiePlusProche() {
+    Base ba = (Base) minDist(myBases);
+    // pas de base connue : je garde le sacrifice du TD1
+    if (ba == null)
+      return true;
+    return distance(new PVector(brain[0].x, brain[0].y)) < distance(ba);
   }
 
   //

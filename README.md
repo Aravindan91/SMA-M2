@@ -140,8 +140,10 @@ change dans la copie, sinon la situation n'arrive jamais) :
 - la base ne recrée pas les robots morts : ce n'est demandé par aucun des trois TD ;
 - les questions ouvertes du TD3 (I.1.e, I.2.d, I.3.c) ne sont pas traitées.
 - journal d'observation : le vérifier avec `python3 analyse_log.py` (dossier `moi/`).
-- `test/Warbot/Reds.pde` fait 995 lignes ; le détail des ajouts du TD3, question par
-  question et ligne par ligne, est dans `moi/modifi_justif.txt`.
+- `test/Warbot/Reds.pde` fait 1012 lignes ; le détail des ajouts du TD3, question par
+  question et ligne par ligne, est dans `modifi_justif.txt`, et le résumé question
+  par question (choix, justification, phrase pour l'oral) est dans
+  `TD3_justif_9_questions.txt`.
 
 ## Version d'observation
 

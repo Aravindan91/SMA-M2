@@ -1,0 +1,195 @@
+TD3 - LES 9 QUESTIONS : CE QUE JE FAIS, POURQUOI, ET QUOI DIRE
+==============================================================
+
+Fichier de reference : Warbot/Reds.pde (1012 lignes).
+Les numeros de ligne sont ceux de ce fichier.
+modifi_justif.txt detaille le diff ligne par ligne ; ce fichier-ci repond
+question par question : le choix, sa justification, la phrase a dire a l'oral.
+
+Rappel : les 5 types de messages du moteur (Message.pde)
+  type 0  ASK_FOR_ENERGY         robot -> base
+  type 1  ASK_FOR_BULLETS        lanceur -> base
+  type 2  INFORM_ABOUT_FOOD      explorateur -> harvester
+  type 3  INFORM_ABOUT_TARGET    explorateur ou lanceur -> lanceur
+  type 4  INFORM_ABOUT_XYTARGET  explorateur ou base -> lanceur, base
+
+Un message n'a d'effet que si le recepteur vide sa file : chaque robot lit ses
+messages au debut de go() puis appelle flushMessages().
+
+
+I.1 - ENVOYER
+-------------
+
+I.1.a  burgers -> harvesters
+  sujet : l'explorateur qui percoit des burgers en donne la position aux harvesters.
+  code  : informerHarvester() l.587-596, appele a chaque cycle (l.230-231).
+  choix : le burger le plus proche (minDist) et le harvester ami le plus proche,
+          puis informAboutFood(h, b.pos). Je ne verifie pas la portee : le moteur
+          jette le message si le harvester est a plus de messageRange = 10 cases.
+          Le test null est obligatoire : perceiveRobots renvoie null si la liste
+          est vide.
+  limite: je signale UN burger, pas un regroupement. En pratique ca revient au
+          meme : le harvester prend un burger par cycle (takeFood, a 2 cases) et
+          en voit a 3, donc il vide le paquet en quelques cycles.
+  oral  : "l'explorateur voit a 10 cases, le harvester a 3 : je lui montre un
+           burger qu'il ne voit pas, il fait le reste."
+
+I.1.b  robots ennemis -> lanceurs
+  code  : informerLanceur() l.603-611.
+  choix : n'importe quel robot ennemi (perceiveRobots(ennemy), base comprise), le
+          plus proche, envoye au lanceur ami le plus proche avec
+          informAboutTarget(x, y, type, id). Le type est dans args[2] : le lanceur
+          sait ce qu'il vise.
+  oral  : "celui qui voit previent les autres a portee : un lanceur seul ne voit
+           qu'a 5 cases."
+
+I.1.c  base ennemie -> lanceurs
+  code  : memoriseBase() l.333-365 ; la boucle des lanceurs est l.354-358.
+  choix : deux boucles, une pour les explorateurs (TD1) et une pour les lanceurs
+          (TD3) : ce sont les deux seuls corps qui vont au front.
+  oral  : "la base ennemie est signalee par celui qui la voit ; les lanceurs
+           n'ont plus besoin de la chercher."
+
+I.1.d  base ennemie -> nos bases
+  code  : soutenir() l.490-508 ; la transmission est l.497-500.
+  choix : pas de trajet dedie. Pendant sa phase de soutien (600 cycles)
+          l'explorateur patrouille autour de nos bases ; des qu'il est a portee de
+          message, il transmet la base ennemie a la base, qui la rediffuse.
+          Pourquoi : un retour dedie couterait ~200 cycles et casserait
+          l'alternance 800/600 du TD2. L'information n'est pas urgente.
+  oral  : "l'explorateur ne fait pas un aller-retour expres : en repassant pres de
+           sa base pendant sa mission de soutien, il lui transmet la position.
+           C'est un relais, pas une course."
+
+I.1.e  marque "..." dans le sujet : non traite, choix assume.
+
+
+I.2 - TRAITER
+-------------
+
+I.2.a  position de burger -> harvester
+  sujet : la phrase dit "aux Explorers", mais la parenthese demande si le
+          Harvester doit prendre en compte l'information ou continuer a exploiter
+          une source deja connue.
+  code  : harvester.go() l.659-688 (lecture de la file) et recolter() l.695-724.
+          Lecture : INFORM_ABOUT_FOOD range (x, y) dans brain[1], brain[1].z = 1.
+  choix : c'est le harvester qui traite, parce que c'est lui qui mange :
+          l'explorateur ne peut rien faire de l'information a part la
+          retransmettre. Reponse a la parenthese : un burger en vue passe avant la
+          position memorisee (la source peut avoir ete mangee entre temps) ;
+          arrive sans rien voir, j'oublie (brain[1].z = 0) et je me balade.
+  oral  : "l'explorateur est l'oeil, le harvester est l'estomac ; et un burger
+           visible passe toujours avant une position memorisee."
+
+I.2.b  cible -> lanceur
+  code  : launcher.go() l.858-902 (lecture) et allerVersCibleMemorisee()
+          l.924-947.
+  choix : INFORM_ABOUT_TARGET et INFORM_ABOUT_XYTARGET rangent la position dans
+          brain[0] ; brain[0].z dit ce que c'est (1 = robot, 2 = base).
+          Reponse a la question du sujet : un robot visible passe avant la cible
+          memorisee (choisirCible, l.909-916). Je ne marche pas sur une base :
+          elle detruit tout robot qui la touche, donc je tourne autour.
+  oral  : "une cible visible passe avant une cible memorisee, et je ne monte
+           jamais sur une base."
+
+I.2.c  base ennemie -> nos bases -> rediffusion
+  code  : RedBase.handleMessages() l.110-138 et rediffuserBaseEnnemie()
+          l.145-162, appelee en tete de go() (l.47-48).
+  choix : la base garde la position dans brain[1] et la rediffuse a chaque cycle
+          aux explorateurs et aux lanceurs a portee (le moteur filtre).
+          Les harvesters ne la recoivent pas : ils ne vont jamais au front.
+  limite: le sujet dit "la ou les bases ennemies" : je n'en stocke qu'une (une
+          seule position dans brain[1]).
+  oral  : "la base est un tableau blanc : elle garde l'information et la
+           redistribue a ceux qui vont au front."
+
+I.2.d  marque "..." : non traite.
+
+
+I.3 - SURVIVRE
+--------------
+
+I.3.a  energie
+  code  : seuilRecharge = 300 (l.188) ; decision dans explorer.go() l.245-259 ;
+          seRecharger() explorateur l.541-558, harvester l.776-789, lanceur
+          l.954-967 ; ce que la base donne l.118-127 ; baseEnnemiePlusProche()
+          l.573-579.
+  choix : sous 300 je vise la base la plus proche (myBases) et j'avance ; a 2
+          cases askForEnergy(ba, plafondEnergie - energy), soit 1500 moins ce que
+          j'ai. La base ne donne que ce qui manque, et seulement au-dessus de
+          1000 : une base pauvre recharge a moitie plutot que de se vider.
+          Deux demandes en attente ne remplissent pas le robot deux fois.
+          Le sacrifice du TD1 (sous 150 et base ennemie connue) ne reste qu'en
+          dernier recours : il faut en plus que la base ennemie soit plus proche
+          que la notre. Sinon le robot rentre se recharger.
+  oral  : "sous 300 je rentre ; je demande juste ce qui me manque et la base
+           garde 1000 en reserve ; le sacrifice ne reste que si rentrer est
+           impossible."
+
+I.3.b  munitions
+  code  : seRechargerEnMunitions() l.974-985 ; la base repond l.130-136.
+  choix : a 0 balle, askForBullets(ba, 300). L'energie passe avant : le seuil de
+          300 est teste d'abord (l.869-873).
+  oral  : "le lanceur demande des balles a sa base, mais il commence par
+           s'assurer qu'il a assez d'energie pour rentrer."
+
+I.3.c  marque "..." : non traite.
+
+
+LES LIBERTES QUE J'AI PRISES PAR RAPPORT A L'ENONCE
+---------------------------------------------------
+
+1. I.2.a : le sujet dit "aux Explorers" ; j'ai suivi la parenthese, qui designe
+   le Harvester. C'est aussi ce que fait l'IA des verts.
+2. I.1.d : le sujet demande de "retourner vers sa base" ; je ne fais pas de
+   trajet dedie, je transmets pendant le soutien du TD2 (voir I.1.d).
+3. I.1.e, I.2.d et I.3.c sont marques "..." dans le sujet : ils sont laisses de
+   cote, et je le dis.
+
+LES LIMITES QUE J'ASSUME
+------------------------
+
+1. Une seule base ennemie en memoire (brain[1] : une position).
+2. Pas de notion de regroupement de burgers : un burger a la fois.
+3. La rediffusion de la base ne va pas aux harvesters.
+4. La base ne recree pas les robots detruits (limite du TD1, aucun TD ne le
+   demande).
+5. Les lanceurs vont maintenant vers la base ennemie signalee : ils tirent plus,
+   mais restent exposes plus longtemps (consequence de I.1.c).
+
+CE QU'ON PEUT ME DEMANDER
+-------------------------
+
+Q : pourquoi ne pas envoyer le message a tout le monde ?
+R : le moteur ne connait que des messages cibles (sendMessage(bob, ...)) et il
+    jette ceux dont le recepteur est a plus de 10 cases. Je choisis le recepteur
+    le plus proche.
+
+Q : et si le message est perdu ?
+R : rien de grave : l'explorateur renvoie a chaque cycle tant que la cible est
+    visible, et le harvester garde la derniere position recue.
+
+Q : comment le harvester sait-il que la position est perimee ?
+R : il ne le sait pas ; mais un burger visible passe avant la position
+    memorisee, et s'il arrive sur place sans rien voir, il oublie.
+
+Q : pourquoi 300 et 1500 ?
+R : 300 = 30 secondes de jeu a 0,1 d'energie par cycle, assez pour rentrer ;
+    1500 = trois demandes de 500.
+
+Q : que se passe-t-il si la base est vide ?
+R : elle ne donne rien, et le robot n'insiste pas : il ne demande pas a une base
+    qui a moins de 1000, il va voir l'autre.
+
+Q : pourquoi les harvesters ne recoivent-ils pas la base ennemie ?
+R : ils ne vont jamais au front : ils recolteraient en chemin et se feraient
+    detruire. La base ennemie ne les concerne pas.
+
+
+VERIFICATION
+------------
+
+- compile sans erreur (Processing 4.3.1, processing-java, --build) ;
+- partie de 4000 cycles avec le fichier rendu : 8 robots rouges vivants, aucune
+  mort, score 30577 a 3995 cycles ;
+- la branche du sacrifice n'est jamais prise : energie minimale observee 296.
