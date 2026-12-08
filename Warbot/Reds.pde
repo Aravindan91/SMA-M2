@@ -212,7 +212,7 @@ class RedExplorer extends Explorer implements RedRobot {
   // > defines the behavior of the agent
   //
   void go() {
-    // II.2.d : je lis les positions que d'autres robots m'ont envoyees
+    // TD2 II.2.d / TD3 I.2.c : je lis les positions envoyees (robot ou base)
     for (Message m : messages) {
       if (m.type == INFORM_ABOUT_XYTARGET) {
         brain[0].x = m.args[0];
@@ -331,18 +331,18 @@ class RedExplorer extends Explorer implements RedRobot {
   // > regarde si une base ennemie est visible et la garde en memoire
   //
   void memoriseBase() {
-    // II.2.a
+    // TD2 II.2.a
     Base ennemie = (Base)minDist(perceiveRobots(ennemy, BASE));
 
     if (ennemie != null) {
-      // II.2.d : je la garde en memoire meme quand je ne la vois plus
+      // TD2 II.2.d : je la garde en memoire meme quand je ne la vois plus
       brain[0].x = ennemie.pos.x;
       brain[0].y = ennemie.pos.y;
       brain[0].z = 1;
       if (brain[1].x == 0)
         changeMode(1);
 
-      // II.2.d : je transmets la position aux explorateurs amis a portee
+      // TD2 II.2.d : je transmets la position aux explorateurs amis a portee
       // (perceiveRobots renvoie null quand la liste est vide)
       ArrayList voisins = perceiveRobots(friend, EXPLORER);
       if (voisins != null) {
@@ -384,11 +384,11 @@ class RedExplorer extends Explorer implements RedRobot {
     float d = distance(cible);
 
     if (d > 5) {
-      // II.2.b : je m'aligne sur la base et j'avance
+      // TD2 II.2.b : je m'aligne sur la base et j'avance
       heading = towards(cible);
       avancer();
     } else {
-      // II.2.c : perpendiculaire, je lui tourne autour
+      // TD2 II.2.c : perpendiculaire, je lui tourne autour
       if (d < 3) {
         // trop pres : je m'eloigne avant de reprendre l'orbite
         heading = towards(cible);
