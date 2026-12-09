@@ -1,0 +1,123 @@
+TD4 - LES 5 QUESTIONS : CE QUE JE FAIS, POURQUOI, ET QUOI DIRE
+==============================================================
+
+Fichier de reference : Warbot/Reds.pde (1268 lignes).
+Les numeros de ligne sont ceux de ce fichier.
+modifi_justif.txt detaille le diff ligne par ligne ; ce fichier-ci repond
+question par question : le choix, sa justification, la limite, la phrase a dire
+a l'oral.
+
+Rappel : les types de messages, maintenant 9
+  type 0  ASK_FOR_ENERGY         robot -> base                (prof)
+  type 1  ASK_FOR_BULLETS        lanceur -> base              (prof)
+  type 2  INFORM_ABOUT_FOOD      explorateur -> harvester     (prof)
+  type 3  INFORM_ABOUT_TARGET    explorateur/lanceur -> lanceur (prof)
+  type 4  INFORM_ABOUT_XYTARGET  explorateur/base -> tous     (prof)
+  type 5  INFORM_ABOUT_FULL_CARGO  harvester -> explorateur   (nous, I.1.a)
+  type 6  DEMANDE_COALITION        harvester -> explorateur   (nous, I.2.a)
+  type 7  ACCEPTE_COALITION        explorateur -> harvester   (nous, I.2.a)
+  type 8  DISSOUT_COALITION        les deux sens              (nous, I.2.a)
+
+Les 5 types du prof restent dans Message.pde, intact. Les notres sont declares
+dans RedTeam (Reds.pde), comme le demande I.1.a, en static final : c'est une
+constante de compilation, utilisable sans instance (RedTeam.DEMANDE_COALITION).
+
+Chaque robot lit sa file au debut de go() puis appelle flushMessages() : un
+message non lu est perdu.
+
+
+I.1 - TRANSMETTRE SA NOURRITURE
+-------------------------------
+
+I.1.a  declarer le message "benne pleine"
+  sujet : les 5 messages du prof ne permettent pas a un harvester de dire que sa
+          benne est pleine ; ajouter le type dans la classe RedTeam.
+  code  : static final int INFORM_ABOUT_FULL_CARGO = 5; l.12.
+  choix : dans RedTeam parce que le sujet le demande et parce que c'est notre
+          classe d'equipe ; static final parce qu'une constante se lit par nom
+          (RedTeam.INFORM_ABOUT_FULL_CARGO) sans avoir besoin d'un objet RedTeam.
+          5 est libre : Message.pde occupe 0 a 4.
+  limite: la valeur 5 n'est pas "reservee" par le moteur ; si un jour le prof
+          ajoute un type 5, il faudra decaler les notres.
+  oral  : "le moteur donne cinq messages de base ; le sujet en veut un sixieme,
+           je le declare chez moi, dans RedTeam, et je le numerote 5."
+
+I.1.b  prevenir l'explorateur le plus proche au-dessus d'un seuil
+  sujet : au-dela d'un seuil de burgers, envoyer le message au plus proche des
+          explorateurs detectes, avec le sendMessage generique.
+  code  : prevenirExplorateur() l.856-871, appele dans go() l.832 ; seuil
+          seuilBenneSignalee = 100 l.763.
+  choix : 100 sur une benne pleine a 200 : assez de recolte pour valoir un
+          deplacement, encore le temps que l'explorateur arrive. Un message
+          tous les 100 tours (delaiSignalement) pour ne pas remplir la file du
+          recepteur ; le robot vise minDist(perceiveRobots(friend, EXPLORER)),
+          donc seulement un explorateur qu'il percoit (3 cases).
+  limite: le harvester ne detecte qu'a 3 cases : si aucun explorateur ne passe,
+          il ne demande rien. C'est ce hasard que I.2 corrige avec la coalition.
+  oral  : "le harvester ne voit qu'a trois cases : quand sa benne depasse la
+           moitie, il previent l'explorateur qu'il voit, avec sendMessage."
+
+I.1.c  transborder la nourriture harvester -> explorateur
+  sujet : completer harvester et explorateur pour le transbordement.
+  code  : livrerExplorateur() l.879-897 ; reception du message l.242-245 ; mode
+          7 l.558-575 ; dureeLivraison = 200 l.203.
+  choix : le harvester donne des qu'un explorateur ami est a 2 cases (giveFood
+          exige <= 2) et que la benne depasse le seuil ; il n'a plus besoin
+          d'aller a la base. L'explorateur memorise la position dans brain[4] et
+          va la chercher (mode 7), mais seulement depuis le soutien : le cycle
+          800/600 du TD2 n'est pas casse. S'il traine plus de 200 tours, il
+          abandonne sans remettre son compteur de phase a zero.
+  limite: un seul appel memorise a la fois (brain[4] ecrase), pas de file.
+  oral  : "le harvester est lent : des qu'un explorateur est a deux cases, il
+           lui donne tout, et l'explorateur, quatre fois plus rapide, va a la
+           base."
+
+
+I.2 - CONSTITUER UNE COALITION
+------------------------------
+
+I.2.a  les trois messages de la coalition
+  sujet : ajouter des messages pour demander, accepter et dissoudre une
+          coalition.
+  code  : DEMANDE_COALITION = 6, ACCEPTE_COALITION = 7, DISSOUT_COALITION = 8,
+          l.14-18.
+  choix : trois types separes plutot qu'un seul avec un argument "action" :
+          c'est plus lisible dans le journal et chaque recepteur traite ce qu'il
+          connait. Meme emplacement que I.1.a (RedTeam, static final).
+  limite: pas de numero d'identifiant de coalition dans les messages : deux
+          robots ne font qu'une coalition a la fois, donc l'id du partenaire
+          suffit.
+  oral  : "trois messages : tu veux, je veux bien, on arrete."
+
+I.2.b  former et dissoudre la coalition
+  sujet : former la coalition quand un explorateur informe un harvester de
+          burgers, la dissoudre quand la ressource est epuisee.
+  code  : harvester demanderCoalition() l.905-917 et surveillerCoalition()
+          l.923-946 ; explorateur acceptation l.249-259, suivreHarvester()
+          l.582-596, dissoudreCoalition() l.604-608.
+  choix : la formation part de l'INFORM_ABOUT_FOOD, exactement la condition du
+          sujet. L'explorateur refuse s'il est deja engage ou en attaque. Une
+          fois accepte, il passe en mode 8, se tient a 2 cases et prend la
+          recolte en priorite. Trois dissolutions : ressource epuisee (400 tours
+          sans burger vu ni signale), fin du soutien (600 tours, pour ne pas
+          casser le TD2), partenaire mort.
+  limite: coalition bornee par la phase de soutien et par la quantite de
+          burgers ; pas de recrutement de lanceur (le sujet dit "et/ou").
+  oral  : "l'explorateur qui voit des burgers propose la coalition ; le
+           harvester accepte, l'explorateur le suit et prend la recolte ; quand
+           il n'y a plus de burgers depuis 400 tours, on dissout."
+
+
+PREUVES (journaux dans moi/logs_ia/)
+
+I.1 (log_td4_i1_4000.txt) : 1 349 messages FULL_CARGO recus, 45 blocs avec la
+position en memoire, mode 7 utilise, 8 bennes donnees a un explorateur, modes
+0 a 7 tous vus, aucune mort par collision.
+
+I.2 (log_td4_i2_12000.txt) : 11 episodes de coalition, 605 blocs en mode 8
+(12,8 % du temps des explorateurs), 11 acceptations et 6 dissolutions cote
+harvester, cycle 800/600 intact, 47 bennes videes, aucun robot a energie <= 0,
+ROUGE 59 801 / VERT 7 637.
+
+Les journaux instrumentes ne servent qu'a la preuve : l'instrumentation vit dans
+une copie de test (.work/), jamais dans test/Warbot.

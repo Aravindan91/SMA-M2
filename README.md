@@ -1,7 +1,7 @@
-# Warbot — TD1 + TD2 + TD3
+# Warbot — TD1 + TD2 + TD3 + TD4
 
 Projet Processing 4 (M2 SMA). On programme l'équipe rouge, l'équipe verte est une IA fournie.
-Ce dépôt contient l'avancement sur le **TD1, le TD2 et le TD3**.
+Ce dépôt contient l'avancement sur le **TD1, le TD2, le TD3 et le TD4**.
 
 ## Lancer
 
@@ -135,15 +135,49 @@ change dans la copie, sinon la situation n'arrive jamais) :
 - les lanceurs vont maintenant vers la base ennemie signalée : ils tirent plus
   et restent exposés plus longtemps.
 
+## Ce qui est fait (TD4)
+
+### I.1 — transmettre sa nourriture
+
+- **I.1.a** : un sixième type de message, `INFORM_ABOUT_FULL_CARGO = 5`, déclaré
+  dans `RedTeam` (`Message.pde` garde ses cinq types, intact) ;
+- **I.1.b** : dès que la benne du harvester dépasse **100**, il prévient
+  l'explorateur ami le plus proche qu'il perçoit (3 cases), au plus une fois tous
+  les 100 tours, avec le `sendMessage` générique ;
+- **I.1.c** : l'explorateur note la position (`brain[4]`), passe en mode 7 et vient
+  à 2 cases ; le harvester lui donne toute sa benne et l'explorateur, quatre fois
+  plus rapide, la porte à la base. S'il attend plus de 200 tours, il abandonne
+  sans remettre son compteur de phase à zéro.
+
+### I.2 — constituer une coalition
+
+- **I.2.a** : trois nouveaux messages, `DEMANDE_COALITION = 6`,
+  `ACCEPTE_COALITION = 7`, `DISSOUT_COALITION = 8` ;
+- **I.2.b** : quand un explorateur signale des burgers (`INFORM_ABOUT_FOOD`), le
+  harvester lui propose une coalition. L'explorateur accepte s'il est libre et en
+  soutien, passe en mode 8, se tient à 2 cases ; le harvester le sert en priorité.
+  La coalition se dissout quand il n'y a plus de burger vu ni signalé pendant 400
+  tours, quand la phase de soutien se termine (le cycle 800/600 du TD2 reste
+  prioritaire) ou quand le partenaire meurt.
+
+### Résultats mesurés
+
+| Preuve | Mesure |
+|---|---|
+| journal I.1 (`moi/logs_ia/log_td4_i1_4000.txt`) | 1 349 messages `FULL_CARGO` reçus, 45 blocs avec la position en mémoire, mode 7 = 5,1 % des blocs, 8 bennes données à un explorateur |
+| journal I.2 (`moi/logs_ia/log_td4_i2_12000.txt`) | 11 coalitions, 605 blocs en mode 8 (12,8 % du temps des explorateurs), 11 acceptations et 6 dissolutions, cycle 800/600 intact |
+| partie de 11 830 cycles | 47 bennes de harvester vidées, aucun robot à énergie ≤ 0, score ROUGE 59 801 / VERT 7 637 |
+
 ## Reste à faire
 
-- la base ne recrée pas les robots morts : ce n'est demandé par aucun des trois TD ;
+- la base ne recrée pas les robots morts : ce n'est demandé par aucun des TD ;
 - les questions ouvertes du TD3 (I.1.e, I.2.d, I.3.c) ne sont pas traitées.
+- pas de recrutement de Rocket Launcher dans la coalition (le sujet dit « et/ou »).
 - journal d'observation : le vérifier avec `python3 analyse_log.py` (dossier `moi/`).
-- `test/Warbot/Reds.pde` fait 1012 lignes ; le détail des ajouts du TD3, question par
+- `test/Warbot/Reds.pde` fait 1268 lignes ; le détail des ajouts, question par
   question et ligne par ligne, est dans `modifi_justif.txt`, et le résumé question
   par question (choix, justification, phrase pour l'oral) est dans
-  `TD3_justif_9_questions.txt`.
+  `TD3_justif_9_questions.txt` (TD3) et `TD4_justif_5_questions.txt` (TD4).
 
 ## Version d'observation
 

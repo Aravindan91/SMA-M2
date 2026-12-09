@@ -11,6 +11,12 @@ class RedTeam extends Team {
   // previent les explorateurs amis que sa benne est pleine
   static final int INFORM_ABOUT_FULL_CARGO = 5;
 
+  // TD4 I.2.a : les trois messages de la coalition, entre un harvester et un
+  // explorateur
+  static final int DEMANDE_COALITION = 6;
+  static final int ACCEPTE_COALITION = 7;
+  static final int DISSOUT_COALITION = 8;
+
   PVector base1, base2;
 
   // coordinates of the 2 bases, chosen in the rectangle with corners
@@ -175,7 +181,8 @@ class RedBase extends Base implements RedRobot {
 // brain[1] : x = mode (0 hasard, 1 vers la base, 2 decoincer,
 //                    3 attendre un harvester, 4 rapporter la recolte,
 //                    5 soutenir les harvesters, 6 me recharger,
-//                    7 aller chercher la livraison d'un harvester)
+//                    7 aller chercher la livraison d'un harvester,
+//                    8 coalition avec un harvester)
 //            y = compteur
 // brain[2] : position au tour precedent / brain[3] : tours sans bouger
 // brain[4] : benne pleine signalee par un harvester (z = quantite)
@@ -194,6 +201,8 @@ class RedExplorer extends Explorer implements RedRobot {
   int seuilRecharge = 300;
   // TD4 I.1.c : tours avant d'abandonner une livraison annoncee
   int dureeLivraison = 200;
+  // TD4 I.2.b : harvester avec qui je suis en coalition (-1 : aucune)
+  int partenaireCoalition = -1;
 
   //
   // constructor
@@ -235,6 +244,19 @@ class RedExplorer extends Explorer implements RedRobot {
         brain[4].y = m.args[1];
         brain[4].z = m.args[2];
       }
+      // TD4 I.2.b : un harvester me propose une coalition ; j'accepte si je
+      // suis libre et deja en soutien
+      else if (m.type == RedTeam.DEMANDE_COALITION) {
+        if ((partenaireCoalition < 0) && ((brain[1].x == 3) || (brain[1].x == 5))) {
+          partenaireCoalition = m.alice;
+          sendMessage(m.alice, RedTeam.ACCEPTE_COALITION, new float[]{pos.x, pos.y});
+        }
+      }
+      // TD4 I.2.b : le harvester dissout la coalition
+      else if (m.type == RedTeam.DISSOUT_COALITION) {
+        if (partenaireCoalition == m.alice)
+          partenaireCoalition = -1;
+      }
     }
     flushMessages();
 
@@ -248,8 +270,8 @@ class RedExplorer extends Explorer implements RedRobot {
     // TD2 I.2.c et I.2.d : quelle mission je fais maintenant ?
     majMode();
 
-    // en mode 3 et 7 je reste immobile expres : ce n'est pas un blocage
-    if ((brain[1].x == 3) || (brain[1].x == 7))
+    // en mode 3, 7 et 8 je reste immobile expres : ce n'est pas un blocage
+    if ((brain[1].x == 3) || (brain[1].x == 7) || (brain[1].x == 8))
       brain[3].x = 0;
 
     // se decoincer passe avant tout le reste
@@ -280,6 +302,8 @@ class RedExplorer extends Explorer implements RedRobot {
       attendreHarvester();
     else if (brain[1].x == 7)
       allerChercherLivraison();
+    else if (brain[1].x == 8)
+      suivreHarvester();
     else if (brain[1].x == 5)
       soutenir();
     else if (brain[0].z == 1)
@@ -308,6 +332,17 @@ class RedExplorer extends Explorer implements RedRobot {
       brain[4].z = 0;
       changeMode(4);
       return;
+    }
+
+    // TD4 I.2.b : en coalition je reste pres du harvester qui me guide
+    if (partenaireCoalition >= 0) {
+      // la phase de soutien est finie : je quitte la coalition pour attaquer
+      if (toursMission > toursSoutien)
+        dissoudreCoalition();
+      else {
+        changeMode(8);
+        return;
+      }
     }
 
     // TD4 I.1.c : un harvester a signale sa benne pleine, je vais la chercher
@@ -540,6 +575,40 @@ class RedExplorer extends Explorer implements RedRobot {
   }
 
   //
+  // suivreHarvester
+  // ===============
+  // > TD4 I.2.b : je reste a portee de giveFood du harvester de la coalition
+  //
+  void suivreHarvester() {
+    Robot h = game.getRobot(partenaireCoalition);
+
+    // le harvester est mort ou a disparu : la coalition n'a plus d'objet
+    if (h == null) {
+      partenaireCoalition = -1;
+      changeMode(5);
+      return;
+    }
+
+    // a 2 cases il peut me donner sa recolte ; au-dela j'avance
+    if (distance(h) > 2) {
+      heading = towards(h);
+      avancer();
+    }
+  }
+
+  //
+  // dissoudreCoalition
+  // ==================
+  // > TD4 I.2.b : j'avertis le harvester et je redeviens un explorateur normal
+  //
+  void dissoudreCoalition() {
+    if (partenaireCoalition >= 0)
+      sendMessage(partenaireCoalition, RedTeam.DISSOUT_COALITION, new float[]{pos.x, pos.y});
+    partenaireCoalition = -1;
+    changeMode(5);
+  }
+
+  //
   // soutenir
   // ========
   // > TD2 I.2.d : je patrouille dans notre zone pour croiser les harvesters
@@ -695,6 +764,14 @@ class RedHarvester extends Harvester implements RedRobot {
   // TD4 I.1.b : je repete le signal tous les 100 tours, pas a chaque cycle
   int delaiSignalement = 100;
   int toursDepuisSignal = 0;
+  // TD4 I.2.b : coalition avec un explorateur (-1 : aucune)
+  int partenaireCoalition = -1;
+  // TD4 I.2.b : je ne demande pas une coalition a chaque message recu
+  int delaiDemande = 30;
+  int toursDepuisDemande = 0;
+  // TD4 I.2.b : sans burger vu ni signale pendant ce temps, je dissous
+  int dureeSansBurger = 400;
+  int toursSansBurger = 0;
 
   //
   // constructor
@@ -725,6 +802,19 @@ class RedHarvester extends Harvester implements RedRobot {
         brain[1].x = m.args[0];
         brain[1].y = m.args[1];
         brain[1].z = 1;
+        // TD4 I.2.b : cet explorateur me guide vers des burgers, je lui propose
+        // une coalition pour qu'il reste a cote de moi
+        demanderCoalition(m.alice);
+      }
+      // TD4 I.2.b : il accepte, il me suivra et prendra ma recolte
+      else if (m.type == RedTeam.ACCEPTE_COALITION) {
+        partenaireCoalition = m.alice;
+        toursSansBurger = 0;
+      }
+      // TD4 I.2.b : la coalition est dissoute, je redeviens un harvester seul
+      else if (m.type == RedTeam.DISSOUT_COALITION) {
+        if (partenaireCoalition == m.alice)
+          partenaireCoalition = -1;
       }
     }
     flushMessages();
@@ -740,6 +830,9 @@ class RedHarvester extends Harvester implements RedRobot {
 
     // TD4 I.1.b : benne bien remplie, j'appelle un explorateur a proximite
     prevenirExplorateur();
+    // TD4 I.2.b : en coalition, je surveille l'epuisement de la ressource
+    toursDepuisDemande++;
+    surveillerCoalition();
 
     // TD3 I.3.a : energie basse, je rentre me recharger avant tout
     if (energy < seuilRecharge)
@@ -787,13 +880,67 @@ class RedHarvester extends Harvester implements RedRobot {
     if (carryingFood < seuilBenneSignalee)
       return false;
 
-    Explorer ex = (Explorer) minDist(perceiveRobots(friend, EXPLORER));
+    // TD4 I.2.b : en coalition je donne d'abord a l'explorateur qui me suit
+    Explorer ex = null;
+    Robot p = (partenaireCoalition >= 0) ? game.getRobot(partenaireCoalition) : null;
+    if ((p != null) && (p.breed == EXPLORER) && (distance(p) <= 2))
+      ex = (Explorer) p;
+
+    if (ex == null)
+      ex = (Explorer) minDist(perceiveRobots(friend, EXPLORER));
+
     // giveFood demande une distance <= 2
     if ((ex == null) || (distance(ex) > 2))
       return false;
 
     giveFood(ex, carryingFood);
     return true;
+  }
+
+  //
+  // demanderCoalition
+  // =================
+  // > TD4 I.2.b : je propose une coalition a l'explorateur qui me signale des burgers
+  //
+  void demanderCoalition(int id) {
+    // deja en coalition : inutile de demander
+    if (partenaireCoalition >= 0)
+      return;
+
+    // pas de demande a chaque message : l'explorateur en envoie un par cycle
+    if (toursDepuisDemande < delaiDemande)
+      return;
+
+    sendMessage(id, RedTeam.DEMANDE_COALITION, new float[]{pos.x, pos.y});
+    toursDepuisDemande = 0;
+  }
+
+  //
+  // surveillerCoalition
+  // ===================
+  // > TD4 I.2.b : je dissous la coalition quand la ressource est epuisee
+  //
+  void surveillerCoalition() {
+    if (partenaireCoalition < 0)
+      return;
+
+    // l'explorateur est mort : plus personne pour prendre ma recolte
+    Robot p = game.getRobot(partenaireCoalition);
+    if (p == null) {
+      partenaireCoalition = -1;
+      return;
+    }
+
+    // ni burger en vue, ni burger signale : il n'y a plus rien a recolter ici
+    if ((perceiveBurgers() == null) && (brain[1].z == 0))
+      toursSansBurger++;
+    else
+      toursSansBurger = 0;
+
+    if (toursSansBurger > dureeSansBurger) {
+      sendMessage(partenaireCoalition, RedTeam.DISSOUT_COALITION, new float[]{pos.x, pos.y});
+      partenaireCoalition = -1;
+    }
   }
 
   //

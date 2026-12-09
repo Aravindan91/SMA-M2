@@ -427,7 +427,7 @@ Le fichier passe de 1 012 a 1 121 lignes. Seul Reds.pde change : Message.pde (le
   - le sens du message : "ma benne est pleine, viens la prendre" (le prof n'a que
     INFORM_ABOUT_FOOD, qui parle du burger, pas de la charge du harvester).
 
-2) I.1.b - le harvester previent l'explorateur le plus proche (l.694-697, 742, 763-778)
+2) I.1.b - le harvester previent l'explorateur le plus proche (l.763-767, 832, 856-871)
 
   int seuilBenneSignalee = 100;   // la benne est pleine a 200 (bennePleine)
   int delaiSignalement = 100;     // un message tous les 100 cycles
@@ -444,8 +444,8 @@ Le fichier passe de 1 012 a 1 121 lignes. Seul Reds.pde change : Message.pde (le
   - jamais perceiveRobots(ennemy, ...) : le moteur ne filtre pas par equipe et
     Greens lit aussi sa file (piege n°15).
 
-3) I.1.c - le transbordement (harvester l.748 et 786-795, explorateur l.233-236,
-   282, 315-324 et 519-539)
+3) I.1.c - le transbordement (harvester l.841 et 879-897, explorateur l.242-245,
+   304, 350-360 et 558-575)
 
   - le harvester donne TOUT des qu'un explorateur ami est a 2 cases et que la
     benne depasse le seuil (giveFood demande distance <= 2). Il n'a plus besoin
@@ -494,3 +494,87 @@ EFFETS DE BORD ET LIMITES A DIRE A L'ORAL
 - Reglage assume : 100 et 100 sont des choix, pas des contraintes du sujet ; on
   peut les commenter au tableau (seuil plus bas = plus de trajets, plus haut =
   plus de temps perdu).
+
+=== TD4 I.2 : CONSTITUER UNE COALITION (I.2.a, I.2.b) ===
+
+Le fichier passe de 1 121 a 1 268 lignes. Toujours un seul fichier de code
+modifie : Reds.pde.
+
+1) I.2.a - les trois messages de la coalition (l.14-18)
+
+  static final int DEMANDE_COALITION = 6;
+  static final int ACCEPTE_COALITION = 7;
+  static final int DISSOUT_COALITION = 8;
+
+  Meme emplacement et meme raison que I.1.a : dans RedTeam (le sujet demande de
+  declarer les nouveaux types dans notre classe d'equipe), en static final pour
+  etre utilisables sans instance depuis RedHarvester et RedExplorer. 6, 7 et 8
+  sont libres : Message.pde occupe 0 a 4 et I.1.a a pris 5.
+
+2) I.2.b - le cycle de vie de la coalition
+
+  a) formation (harvester l.800-808, 905-917)
+     Quand le harvester recoit un INFORM_ABOUT_FOOD, c'est exactement la
+     condition du sujet ("quand un Explorer informe un Harvester de la presence
+     de Burgers") : il envoie une DEMANDE_COALITION a cet explorateur, avec le
+     sendMessage generique. Il ne relance pas avant delaiDemande = 30 tours
+     (le compteur avance a chaque cycle dans go(), pas a chaque message) et
+     jamais s'il a deja un partenaire.
+
+  b) acceptation (explorateur l.246-259)
+     L'explorateur accepte si son partenaireCoalition vaut -1 ET s'il est deja
+     en soutien (modes 3 ou 5) : il repond ACCEPTE_COALITION et retient l'id du
+     harvester. Un explorateur en attaque ou en train de porter une recolte
+     refuse : la coalition ne detourne pas le cycle 800/600 du TD2.
+
+  c) pendant la coalition (explorateur mode 8, l.578-596 ; harvester l.880-899)
+     - l'explorateur passe en mode 8 et se tient a 2 cases du harvester (portee
+       de giveFood) ;
+     - le harvester le sert en priorite (livrerExplorateur l.879-897 cherche
+       d'abord le partenaire, puis l'explorateur le plus proche) ;
+     - charge, l'explorateur repart en mode 4 vers la base puis revient dans la
+       coalition (la regle carryingFood > 0 de majMode passe avant).
+
+  d) dissolution (trois cas, volontairement simples)
+     - ressource epuisee : ni burger en vue (perceiveBurgers) ni burger signale
+       (brain[1].z) pendant dureeSansBurger = 400 tours -> le harvester envoie
+       DISSOUT_COALITION (surveillerCoalition l.923-946). C'est le cas demande
+       par le sujet.
+     - fin du soutien : toursMission > toursSoutien (600) -> l'explorateur envoie
+       DISSOUT_COALITION et part attaquer (dissoudreCoalition l.600-608). Le
+       cycle 800/600 du TD2 reste prioritaire sur la coalition.
+     - partenaire mort : game.getRobot(partenaire) renvoie null, chacun efface
+       son partenaire sans envoyer de message (il n'y a plus de destinataire).
+     Apres un DISSOUT, les deux repassent en mode 5 et peuvent reformer plus tard.
+
+PREUVE AU JOURNAL
+
+Copie de test instrumentee (.work/jeu5, jamais test/) : le champ
+partenaireCoalition est remonte dans Robot et le journal gagne deux colonnes,
+co (l'id du partenaire, -1 sinon) et dem:acc:dis (messages de coalition recus).
+
+Partie de 11 830 cycles (moi/logs_ia/log_td4_i2_12000.txt) :
+  * 11 episodes de coalition distincts ;
+  * 605 blocs en mode 8, soit 12,8 % du temps des explorateurs, avec des
+    durees de 28 a 126 blocs (140 a 630 cycles) ;
+  * compteurs finaux : les explorateurs ont recu 9 et 13 demandes (et 2
+    dissolutions chacun), le harvester 11 acceptations et 6 dissolutions ;
+  * modes 0 a 6 et 8 tous utilises, cycle 800/600 intact : 44,3 % attaque,
+    20,5 % soutien, 15,4 % attente d'un harvester ;
+  * 47 bennes de harvester videes, aucun robot rouge a energie <= 0,
+    score final ROUGE 59 801 / VERT 7 637.
+
+EFFETS DE BORD ET LIMITES A DIRE A L'ORAL
+
+- Un robot ne fait qu'une coalition a la fois : une demande recue par un
+  explorateur deja engage reste sans reponse (pas de file d'attente). C'est
+  voulu : le sujet parle de "deux agents" qui forment une coalition.
+- Le mode 7 de I.1.c reste le filet quand personne ne suit : sur ce run il n'a
+  pas servi (un partenaire etait presque toujours disponible), sur le run I.1
+  seul il pesait 5,1 % des blocs. Les deux mecanismes reposent sur le meme
+  giveFood, donc le transbordement ne disparait pas.
+- La coalition est bornee par la phase de soutien (600 tours) : elle ne peut pas
+  empecher un explorateur de repartir attaquer la base ennemie (I.2.d du TD2).
+- Pas de recrutement d'un lanceur dans la coalition : le sujet ecrit "et/ou", et
+  I.2.a ne demande que les trois messages. Le lanceur garde sa tactique du TD3
+  (il va vers la cible signalee).
