@@ -108,16 +108,27 @@ I.2.b  former et dissoudre la coalition
            il n'y a plus de burgers depuis 400 tours, on dissout."
 
 
-PREUVES (journaux dans moi/logs_ia/)
+PREUVES
 
-I.1 (log_td4_i1_4000.txt) : 1 349 messages FULL_CARGO recus, 45 blocs avec la
-position en memoire, mode 7 utilise, 8 bennes donnees a un explorateur, modes
-0 a 7 tous vus, aucune mort par collision.
+Partie de reference (test/Warbot/data/log.txt, 4 275 cycles, code rendu) :
+  * 8 robots rouges vivants a la fin, aucun robot a energie <= 0 ;
+  * ROUGE 65 120 / VERT 23 977 ;
+  * 29 bennes de harvester videes, dont 25 donnees a un explorateur (I.1.c) ;
+  * modes des explorateurs : 0 = 5,6 % ; 1 = 22,7 % ; 3 = 14,0 % ; 4 = 10,9 % ;
+    5 = 22,1 % ; 6 = 0,8 % ; 7 = 0,3 % ; 8 = 23,6 % (I.1.c et I.2.b visibles) ;
+  * memoire de la base ennemie : 1 053 blocs sur 1 712 (61,5 %) ;
+  * degats infliges aux verts : 245 balles, 17 fafs, 1 collision.
 
-I.2 (log_td4_i2_12000.txt) : 11 episodes de coalition, 605 blocs en mode 8
-(12,8 % du temps des explorateurs), 11 acceptations et 6 dissolutions cote
-harvester, cycle 800/600 intact, 47 bennes videes, aucun robot a energie <= 0,
-ROUGE 59 801 / VERT 7 637.
+Journaux instrumentes (moi/logs_ia/, copie de test) pour les messages, que le
+journal standard ne montre pas :
+  * I.1 (log_td4_i1_4000.txt) : 1 349 messages FULL_CARGO recus, 45 blocs avec
+    la position en memoire, mode 7 a 5,1 % ;
+  * I.2 (log_td4_i2_12000.txt) : 11 episodes de coalition, 605 blocs en mode 8,
+    11 acceptations et 6 dissolutions.
+
+Stress-test long (log_td4_partie_longue_25000.txt.gz, 25 000 cycles) : rouge
+elimine a t=18 810. Ce n'est pas le TD4 : la base ne recree pas de robots (choix
+du TD1) alors que l'IA verte produit en continu (218 robots a la fin).
 
 Les journaux instrumentes ne servent qu'a la preuve : l'instrumentation vit dans
 une copie de test (.work/), jamais dans test/Warbot.

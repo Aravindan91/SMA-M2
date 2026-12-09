@@ -164,13 +164,16 @@ change dans la copie, sinon la situation n'arrive jamais) :
 
 | Preuve | Mesure |
 |---|---|
-| journal I.1 (`moi/logs_ia/log_td4_i1_4000.txt`) | 1 349 messages `FULL_CARGO` reçus, 45 blocs avec la position en mémoire, mode 7 = 5,1 % des blocs, 8 bennes données à un explorateur |
-| journal I.2 (`moi/logs_ia/log_td4_i2_12000.txt`) | 11 coalitions, 605 blocs en mode 8 (12,8 % du temps des explorateurs), 11 acceptations et 6 dissolutions, cycle 800/600 intact |
-| partie de 11 830 cycles | 47 bennes de harvester vidées, aucun robot à énergie ≤ 0, score ROUGE 59 801 / VERT 7 637 |
+| **partie de référence** (`test/Warbot/data/log.txt`, 4 275 cycles) | **8 robots rouges vivants**, aucun à énergie ≤ 0, **ROUGE 65 120 / VERT 23 977**, 29 bennes vidées dont **25 données à un explorateur**, modes 0→8 tous utilisés (mode 7 = 0,3 %, mode 8 = 23,6 %) |
+| journal instrumenté I.1 (`moi/logs_ia/log_td4_i1_4000.txt`) | 1 349 messages `FULL_CARGO` reçus, 45 blocs avec la position en mémoire, 8 bennes données à un explorateur |
+| journal instrumenté I.2 (`moi/logs_ia/log_td4_i2_12000.txt`) | 11 coalitions, 605 blocs en mode 8 (12,8 % du temps des explorateurs), 11 acceptations et 6 dissolutions, cycle 800/600 intact |
+| stress-test long (`log_td4_partie_longue_25000.txt.gz`) | sur 25 000 cycles, rouge éliminé à t=18 810 : la base ne recrée pas de robots (limite du TD1) alors que l'IA verte monte à 218 robots |
 
 ## Reste à faire
 
-- la base ne recrée pas les robots morts : ce n'est demandé par aucun des TD ;
+- la base ne recrée pas les robots morts : ce n'est demandé par aucun des TD, mais sur
+  une partie très longue l'IA verte, qui produit en continu, finit par gagner (rouge
+  éliminé à t=18 810 sur 25 000 cycles) ;
 - les questions ouvertes du TD3 (I.1.e, I.2.d, I.3.c) ne sont pas traitées.
 - pas de recrutement de Rocket Launcher dans la coalition (le sujet dit « et/ou »).
 - journal d'observation : le vérifier avec `python3 analyse_log.py` (dossier `moi/`).
