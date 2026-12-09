@@ -407,3 +407,90 @@ Verification : partie de 4000 cycles (copie de test, seul frameRate change pour
 accelerer) : aucune mort, 8 robots vivants, energie minimale d'un explorateur
 296, score 30577 a 3995 cycles. La branche n'est donc jamais prise dans une
 partie normale : c'est un filet de securite.
+
+=== TD4 I.1 : TRANSMETTRE SA NOURRITURE (I.1.a, I.1.b, I.1.c) ===
+
+Le fichier passe de 1 012 a 1 121 lignes. Seul Reds.pde change : Message.pde (les
+5 types du prof) et le moteur restent intacts.
+
+1) I.1.a - le nouveau type de message (l.12)
+
+  class RedTeam extends Team {
+    static final int INFORM_ABOUT_FULL_CARGO = 5;
+
+  - le sujet demande la declaration DANS RedTeam : c'est fait, et Message.pde
+    garde ses 5 types (0 ASK_FOR_ENERGY, 1 ASK_FOR_BULLETS, 2 INFORM_ABOUT_FOOD,
+    3 INFORM_ABOUT_TARGET, 4 INFORM_ABOUT_XYTARGET) : 5 est donc libre.
+  - static final : c'est une constante de compilation, utilisable sans instance
+    d'equipe depuis RedExplorer et RedHarvester (RedTeam.INFORM_ABOUT_FULL_CARGO).
+    Verifie par compilation : Finished.
+  - le sens du message : "ma benne est pleine, viens la prendre" (le prof n'a que
+    INFORM_ABOUT_FOOD, qui parle du burger, pas de la charge du harvester).
+
+2) I.1.b - le harvester previent l'explorateur le plus proche (l.694-697, 742, 763-778)
+
+  int seuilBenneSignalee = 100;   // la benne est pleine a 200 (bennePleine)
+  int delaiSignalement = 100;     // un message tous les 100 cycles
+  int toursDepuisSignal = 0;
+
+  - 100 est un choix : assez de recolte pour valoir le deplacement d'un
+    explorateur (4 fois plus rapide) sans attendre les 200 de la benne pleine.
+  - le delai evite d'envoyer un message par cycle (la file du recepteur se
+    remplirait pour rien : au TD3, un harvester affame avait emis 839 demandes).
+  - sendMessage generique (version du prof) : type 5, args = x, y, charge.
+  - destinataire = minDist(perceiveRobots(friend, EXPLORER)) : la portee de
+    perception du harvester (3 cases) fait le tri, comme le demande le sujet
+    ("s'il en detecte a proximite").
+  - jamais perceiveRobots(ennemy, ...) : le moteur ne filtre pas par equipe et
+    Greens lit aussi sa file (piege n°15).
+
+3) I.1.c - le transbordement (harvester l.748 et 786-795, explorateur l.233-236,
+   282, 315-324 et 519-539)
+
+  - le harvester donne TOUT des qu'un explorateur ami est a 2 cases et que la
+    benne depasse le seuil (giveFood demande distance <= 2). Il n'a plus besoin
+    d'aller jusqu'a la base : c'est tout l'interet du TD4.
+  - l'explorateur memorise la position dans brain[4] (x, y, charge) et passe en
+    mode 7 "aller chercher la livraison". Ce mode n'est pris que depuis le
+    soutien (modes 3 et 5) : le cycle 800/600 du TD2 n'est pas casse.
+  - arrive a 2 cases il attend ; des qu'il porte la recolte, la regle existante
+    (carryingFood > 0 -> mode 4) le renvoie a la base, et brain[4] est remis a 0.
+  - dureeLivraison = 200 : au-dela il abandonne et revient en soutien SANS
+    remettre toursMission a zero, sinon un harvester bavard repousserait
+    indefiniment la phase d'attaque.
+  - en mode 7 il reste immobile expres (comme le mode 3) : brain[3].x est remis
+    a 0, sinon le decoincement le ferait tourner sur place.
+
+PREUVE AU JOURNAL
+
+Copie de test instrumentee (.work/jeu4, jamais test/) : le journal gagne trois
+colonnes ben (messages type 5 recus), b4z (brain[4].z) et car (chargement de
+l'explorateur) ; l'instrumentation ne vit que dans la copie.
+
+- 4 000 cycles (moi/logs_ia/log_td4_i1_4000.txt) :
+  * 1 349 messages FULL_CARGO recus par les explorateurs rouges ;
+  * 45 blocs ou b4z > 0, valeurs 105, 135, 142, 163 (des charges reelles) ;
+  * mode 7 : 43 blocs (5,1 %), modes 0 a 7 tous vus, recharge (mode 6) vue aussi ;
+  * 19 blocs avec un explorateur charge, jusqu'a 251 ;
+  * 38 bennes de harvester videes, dont 8 loin des bases = donnees a un
+    explorateur (les 30 autres a la base) ;
+  * 7 robots vivants a la fin : l'explorateur perdu a t=235 est tue par les verts
+    (l'energie passe de 977 a -222 d'un bloc), ce n'est pas une collision avec
+    une base.
+- 12 000 cycles (moi/logs_ia/log_td4_i1_12000.txt) :
+  * modes 0 a 7 tous utilises, recharges (mode 6) presentes ;
+  * cycle 800/600 intact : 45 % attaque, 11 % soutien, 32 % attente ;
+  * 36 bennes donnees a un explorateur contre 24 deposees a la base ;
+  * 8 robots vivants du premier au dernier bloc (aucune mort).
+
+EFFETS DE BORD ET LIMITES A DIRE A L'ORAL
+
+- Le harvester ne signale que s'il percoit un explorateur (3 cases) : c'est cet
+  alea que I.2 traite avec la coalition.
+- Une seule benne signalee a la fois (brain[4] est ecrase) : pas de file
+  d'attente, pas de "plusieurs explorateurs pour un harvester".
+- L'explorateur en mode 7 ne change pas la priorite de survie : sous 300
+  d'energie il rentre se recharger (la decision de go() passe avant le mode).
+- Reglage assume : 100 et 100 sont des choix, pas des contraintes du sujet ; on
+  peut les commenter au tableau (seuil plus bas = plus de trajets, plus haut =
+  plus de temps perdu).

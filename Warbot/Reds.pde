@@ -6,7 +6,11 @@
 ///////////////////////////////////////////////////////////////////////////
 
 class RedTeam extends Team {
-  
+
+  // TD4 I.1.a : nouveau type de message, absent des 5 du prof : le harvester
+  // previent les explorateurs amis que sa benne est pleine
+  static final int INFORM_ABOUT_FULL_CARGO = 5;
+
   PVector base1, base2;
 
   // coordinates of the 2 bases, chosen in the rectangle with corners
@@ -170,9 +174,11 @@ class RedBase extends Base implements RedRobot {
 // brain[0] : position de la base ennemie (z = 1 si je l'ai vue)
 // brain[1] : x = mode (0 hasard, 1 vers la base, 2 decoincer,
 //                    3 attendre un harvester, 4 rapporter la recolte,
-//                    5 soutenir les harvesters, 6 me recharger)
+//                    5 soutenir les harvesters, 6 me recharger,
+//                    7 aller chercher la livraison d'un harvester)
 //            y = compteur
 // brain[2] : position au tour precedent / brain[3] : tours sans bouger
+// brain[4] : benne pleine signalee par un harvester (z = quantite)
 //
 ///////////////////////////////////////////////////////////////////////////
 class RedExplorer extends Explorer implements RedRobot {
@@ -186,6 +192,8 @@ class RedExplorer extends Explorer implements RedRobot {
   int toursMission = 0;
   // TD3 I.3.a : sous cette energie je rentre me recharger a la base
   int seuilRecharge = 300;
+  // TD4 I.1.c : tours avant d'abandonner une livraison annoncee
+  int dureeLivraison = 200;
 
   //
   // constructor
@@ -221,6 +229,12 @@ class RedExplorer extends Explorer implements RedRobot {
         if (brain[1].x == 0)
           changeMode(1);
       }
+      // TD4 I.1.b : un harvester m'annonce sa benne pleine et sa position
+      else if (m.type == RedTeam.INFORM_ABOUT_FULL_CARGO) {
+        brain[4].x = m.args[0];
+        brain[4].y = m.args[1];
+        brain[4].z = m.args[2];
+      }
     }
     flushMessages();
 
@@ -234,8 +248,8 @@ class RedExplorer extends Explorer implements RedRobot {
     // TD2 I.2.c et I.2.d : quelle mission je fais maintenant ?
     majMode();
 
-    // en mode 3 je reste immobile expres : ce n'est pas un blocage
-    if (brain[1].x == 3)
+    // en mode 3 et 7 je reste immobile expres : ce n'est pas un blocage
+    if ((brain[1].x == 3) || (brain[1].x == 7))
       brain[3].x = 0;
 
     // se decoincer passe avant tout le reste
@@ -264,6 +278,8 @@ class RedExplorer extends Explorer implements RedRobot {
       rapporterNourriture();
     else if (brain[1].x == 3)
       attendreHarvester();
+    else if (brain[1].x == 7)
+      allerChercherLivraison();
     else if (brain[1].x == 5)
       soutenir();
     else if (brain[0].z == 1)
@@ -288,7 +304,24 @@ class RedExplorer extends Explorer implements RedRobot {
 
     // TD2 I.2.c : des que je porte de la recolte je la ramene a la base
     if ((carryingFood > 0) && (brain[1].x != 2) && (brain[1].x != 4) && (brain[1].x != 6)) {
+      // TD4 I.1.c : livraison recuperee, le signal ne vaut plus rien
+      brain[4].z = 0;
       changeMode(4);
+      return;
+    }
+
+    // TD4 I.1.c : un harvester a signale sa benne pleine, je vais la chercher
+    // (seulement pendant le soutien pour ne pas casser le cycle 800/600)
+    if ((brain[4].z > 0) && ((brain[1].x == 3) || (brain[1].x == 5))) {
+      changeMode(7);
+      return;
+    }
+
+    // TD4 I.1.c : la livraison traine, je renonce et je reprends le soutien
+    // (sans remettre le compteur de phase a zero : le cycle 800/600 continue)
+    if ((brain[1].x == 7) && (brain[1].y > dureeLivraison)) {
+      brain[4].z = 0;
+      changeMode(5);
       return;
     }
 
@@ -483,6 +516,30 @@ class RedExplorer extends Explorer implements RedRobot {
   }
 
   //
+  // allerChercherLivraison
+  // ======================
+  // > TD4 I.1.c : je vais vers le harvester qui a signale sa benne pleine
+  //
+  void allerChercherLivraison() {
+    // je prefere le harvester que je vois (il bouge) a sa position memorisee
+    Harvester h = (Harvester) minDist(perceiveRobots(friend, HARVESTER));
+    PVector cible = (h != null) ? h.pos : new PVector(brain[4].x, brain[4].y);
+
+    heading = towards(cible);
+    if (distance(cible) > 2) {
+      avancer();
+      return;
+    }
+
+    // arrive : j'attends le transbordement (giveFood demande 2 cases) ; si le
+    // harvester a disparu, j'abandonne et je reprends le soutien
+    if (h == null) {
+      brain[4].z = 0;
+      changeMode(5);
+    }
+  }
+
+  //
   // soutenir
   // ========
   // > TD2 I.2.d : je patrouille dans notre zone pour croiser les harvesters
@@ -633,6 +690,11 @@ class RedHarvester extends Harvester implements RedRobot {
   int bennePleine = 200;
   // TD3 I.3.a : sous cette energie je rentre a la base me recharger
   int seuilRecharge = 300;
+  // TD4 I.1.b : a partir de la je signale ma benne aux explorateurs
+  int seuilBenneSignalee = 100;
+  // TD4 I.1.b : je repete le signal tous les 100 tours, pas a chaque cycle
+  int delaiSignalement = 100;
+  int toursDepuisSignal = 0;
 
   //
   // constructor
@@ -676,15 +738,62 @@ class RedHarvester extends Harvester implements RedRobot {
       brain[0].z = 1; // position connue
     }
 
+    // TD4 I.1.b : benne bien remplie, j'appelle un explorateur a proximite
+    prevenirExplorateur();
+
     // TD3 I.3.a : energie basse, je rentre me recharger avant tout
     if (energy < seuilRecharge)
       seRecharger();
+    // TD4 I.1.c : un explorateur est venu, je lui transborde la recolte
+    else if (livrerExplorateur())
+      return;
     // TD2 I.2.b : benne pleine, je vais la vider a la base
     else if (carryingFood >= bennePleine)
       deposer(ba);
     // TD2 I.2.a : sinon je ramasse les burgers que je vois
     else
       recolter();
+  }
+
+  //
+  // prevenirExplorateur
+  // ===================
+  // > TD4 I.1.b : j'informe l'explorateur le plus proche que ma benne est pleine
+  //
+  void prevenirExplorateur() {
+    if (carryingFood < seuilBenneSignalee)
+      return;
+
+    // inutile de repeter le message a chaque cycle
+    toursDepuisSignal++;
+    if (toursDepuisSignal < delaiSignalement)
+      return;
+
+    Explorer ex = (Explorer) minDist(perceiveRobots(friend, EXPLORER));
+    if (ex == null)
+      return;
+
+    // sendMessage generique : aucun des 5 messages du prof ne dit cela
+    sendMessage(ex, RedTeam.INFORM_ABOUT_FULL_CARGO, new float[]{pos.x, pos.y, carryingFood});
+    toursDepuisSignal = 0;
+  }
+
+  //
+  // livrerExplorateur
+  // =================
+  // > TD4 I.1.c : je donne ma recolte a l'explorateur venu a portee
+  //
+  boolean livrerExplorateur() {
+    if (carryingFood < seuilBenneSignalee)
+      return false;
+
+    Explorer ex = (Explorer) minDist(perceiveRobots(friend, EXPLORER));
+    // giveFood demande une distance <= 2
+    if ((ex == null) || (distance(ex) > 2))
+      return false;
+
+    giveFood(ex, carryingFood);
+    return true;
   }
 
   //
